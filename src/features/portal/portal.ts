@@ -3,7 +3,7 @@ import { getPref, setPref } from '@/api/prefs';
 import { loadNotifications } from '@/features/notifications/notify';
 
 /** The web portal on Vercel: downloads, update checks and push registration. */
-export const PORTAL_URL = 'https://mybudget.vercel.app';
+export const PORTAL_URL = 'https://mybudget-ten-omega.vercel.app';
 
 export type Announcement = { id: string; text: string; level: 'info' | 'warning' };
 export type LatestInfo = {

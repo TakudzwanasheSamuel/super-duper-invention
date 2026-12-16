@@ -39,7 +39,7 @@ it('blocks the app for a required update', () => {
   renderWithProviders(<RequiredUpdate />);
   expect(screen.getByText(/Install version 2.0.0/)).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Download update' }));
-  expect(Linking.openURL).toHaveBeenCalledWith('https://mybudget.vercel.app');
+  expect(Linking.openURL).toHaveBeenCalledWith('https://mybudget-ten-omega.vercel.app');
 });
 
 it('renders nothing when no update is required', () => {
