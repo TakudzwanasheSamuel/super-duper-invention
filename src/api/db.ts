@@ -47,6 +47,15 @@ export interface GroceryItemRow {
   is_checked: boolean;
 }
 
+export interface GroceryPriceRow {
+  id: number;
+  item_id: number;
+  price: number;
+  currency: 'USD' | 'ZiG';
+  store: string;
+  recorded_at: number;
+}
+
 export interface SubscriptionRow {
   id: number;
   service_name: string;
@@ -433,6 +442,26 @@ const MIGRATIONS: readonly ((tx: any) => void)[] = [
       );`
     );
     tx.executeSql('CREATE INDEX IF NOT EXISTS idx_mukando_entries_group ON mukando_entries(group_id);');
+  },
+
+  // v10 — grocery price history (per item, optionally per shop), seeded
+  // with today's prices.
+  (tx) => {
+    tx.executeSql(
+      `CREATE TABLE grocery_prices (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        item_id INTEGER NOT NULL REFERENCES grocery_items(id),
+        price INTEGER NOT NULL CHECK(price >= 0),
+        currency TEXT NOT NULL CHECK(currency IN ('USD', 'ZiG')),
+        store TEXT NOT NULL DEFAULT '',
+        recorded_at INTEGER NOT NULL
+      );`
+    );
+    tx.executeSql('CREATE INDEX IF NOT EXISTS idx_grocery_prices_item ON grocery_prices(item_id, recorded_at);');
+    tx.executeSql(
+      `INSERT INTO grocery_prices (item_id, price, currency, store, recorded_at)
+       SELECT id, default_price, currency, '', CAST(strftime('%s','now') AS INTEGER) * 1000 FROM grocery_items WHERE default_price > 0;`
+    );
   },
 ];
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -10,8 +10,10 @@ import { useUserStore } from '@/store/useUserStore';
 import { useRateStore } from '@/store/useRateStore';
 import { convertAmountCents, formatCurrency } from '@/utils/finance';
 import { entryToCents } from '@/features/quick-add/amountEntry';
-import { PAYMENT_METHOD_INFO, PAYMENT_METHODS, PaymentMethod } from '@/constants/paymentMethods';
 import type { GroceryItemRow } from '@/api/db';
+import { basketTrend, changesByItem, cheapestStore, PriceChange, priceHistory, recentStores } from '@/api/prices';
+import { WalletPicker, walletsIn } from '@/components/wallets/WalletPicker';
+import { shortDate } from '@/utils/dates';
 
 /**
  * Your usual monthly shop. Tick items into the basket, then log the basket
@@ -29,11 +31,24 @@ export default function GroceryList() {
   const removeTx = useTransactionStore(s => s.deleteTransaction);
   const primary = useUserStore(s => s.primaryCurrency);
   const rate = useRateStore(s => s.lastRate) || 1;
+  const pricesVersion = useGroceryStore(s => s.pricesVersion);
   const [editing, setEditing] = useState<GroceryItemRow | 'new' | null>(null);
-  const [method, setMethod] = useState<PaymentMethod>('cash');
+  const [walletId, setWalletId] = useState<number | null>(null);
+  const [store, setStore] = useState('');
 
   const checked = items.filter(i => i.is_checked);
   const basket = checked.reduce((a, i) => a + convertAmountCents(i.default_price, i.currency, primary, rate), 0);
+  const changes = useMemo(() => changesByItem(), [pricesVersion, items]); // eslint-disable-line react-hooks/exhaustive-deps
+  const trend = useMemo(
+    () => basketTrend(items, (c, cur) => convertAmountCents(c, cur, primary, rate)),
+    [items, pricesVersion, primary, rate], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const stores = useMemo(() => recentStores(), [pricesVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shopping = checked.length > 0;
+
+  useEffect(() => {
+    if (shopping && walletId == null) setWalletId(walletsIn(primary)[0]?.id ?? null);
+  }, [shopping, walletId, primary]);
 
   const toggle = (i: GroceryItemRow) => {
     Haptics.selectionAsync();
@@ -41,8 +56,9 @@ export default function GroceryList() {
   };
 
   const logBasket = () => {
-    const id = finalize({ method });
+    const id = finalize({ walletId, store });
     if (id == null) return;
+    setStore('');
     toast.show({
       message: `Logged ${formatCurrency(basket / 100, primary)} of groceries`,
       action: { label: 'Undo', onPress: () => removeTx(id) },
@@ -57,6 +73,16 @@ export default function GroceryList() {
         </AppText>
         <Button label="Add item" icon="add" size="sm" variant="secondary" onPress={() => setEditing('new')} />
       </View>
+      {trend && Math.abs(trend.pct) >= 0.005 ? (
+        <AppText
+          variant="caption"
+          testID="basket-trend"
+          style={{ color: trend.pct > 0 ? t.colors.danger : t.colors.success }}
+        >
+          {trend.pct > 0 ? '▲' : '▼'} Your list costs {Math.round(Math.abs(trend.pct) * 100)}% {trend.pct > 0 ? 'more' : 'less'} than on{' '}
+          {shortDate(trend.since)}
+        </AppText>
+      ) : null}
 
       {items.length === 0 ? (
         <EmptyState icon="basket-outline" title="Build your usual shop" message="Mealie-meal, cooking oil, bread... add them once and tick them off each month." />
@@ -83,10 +109,17 @@ export default function GroceryList() {
                 {i.name}
               </AppText>
             </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${i.name}`} onPress={() => setEditing(i)} hitSlop={6}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Edit ${i.name}`}
+              onPress={() => setEditing(i)}
+              hitSlop={6}
+              style={styles.price}
+            >
               <AppText variant="number" tone="muted">
                 {formatCurrency(i.default_price / 100, i.currency)}
               </AppText>
+              <ChangeBadge change={changes.get(i.id)} testID={`price-change-${i.id}`} />
             </Pressable>
           </View>
         ))
@@ -94,17 +127,15 @@ export default function GroceryList() {
 
       {checked.length > 0 ? (
         <View style={styles.footer}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-            {PAYMENT_METHODS.map(m => (
-              <Chip
-                key={m}
-                label={PAYMENT_METHOD_INFO[m].label}
-                ionicon={PAYMENT_METHOD_INFO[m].icon}
-                selected={method === m}
-                onPress={() => setMethod(m)}
-              />
-            ))}
-          </ScrollView>
+          <WalletPicker label="Paid from" currency={primary} value={walletId} onChange={setWalletId} testIDPrefix="basket-wallet" />
+          <TextField label="Shop (optional)" placeholder="e.g. OK Mart" value={store} onChangeText={setStore} maxLength={30} />
+          {stores.length ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+              {stores.map(st => (
+                <Chip key={st} testID={`shop-${st}`} label={st} selected={store === st} onPress={() => setStore(store === st ? '' : st)} />
+              ))}
+            </ScrollView>
+          ) : null}
           <Button
             testID="log-basket"
             label={`Log basket · ${formatCurrency(basket / 100, primary)}`}
@@ -181,7 +212,52 @@ function GroceryItemSheet({
     >
       <TextField label="Item" placeholder="e.g. Mealie-meal 10kg" value={name} onChangeText={setName} error={error} maxLength={40} />
       <TextField label={`Usual price (${existing?.currency ?? primary})`} placeholder="0.00" keyboardType="decimal-pad" value={price} onChangeText={setPrice} />
+      {existing ? <PriceHistory item={existing} /> : null}
     </Sheet>
+  );
+}
+
+function ChangeBadge({ change, testID }: { change?: PriceChange; testID?: string }) {
+  const t = useTheme();
+  if (!change || Math.abs(change.pct) < 0.005) return null;
+  const up = change.pct > 0;
+  return (
+    <AppText
+      variant="caption"
+      testID={testID}
+      accessibilityLabel={`${up ? 'Up' : 'Down'} ${Math.round(Math.abs(change.pct) * 100)} percent`}
+      style={{ color: up ? t.colors.danger : t.colors.success }}
+    >
+      {up ? '▲' : '▼'} {Math.round(Math.abs(change.pct) * 100)}%
+    </AppText>
+  );
+}
+
+function PriceHistory({ item }: { item: GroceryItemRow }) {
+  const styles = useStyles();
+  const version = useGroceryStore(s => s.pricesVersion);
+  const history = useMemo(() => priceHistory(item.id), [item.id, version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cheapest = cheapestStore(history, item.currency);
+  if (history.length < 2 && !cheapest) return null;
+  return (
+    <View style={styles.history} testID="price-history">
+      <AppText variant="heading">Price history</AppText>
+      {cheapest ? (
+        <AppText variant="body" tone="success" testID="cheapest-shop">
+          Cheapest at {cheapest.store}: {formatCurrency(cheapest.price / 100, item.currency)} (vs{' '}
+          {formatCurrency(cheapest.dearest.price / 100, item.currency)} at {cheapest.dearest.store})
+        </AppText>
+      ) : null}
+      {history.map(p => (
+        <View key={p.id} style={styles.historyRow}>
+          <AppText variant="body" tone="muted">
+            {shortDate(p.recorded_at)} {new Date(p.recorded_at).getFullYear()}
+            {p.store ? ` · ${p.store}` : ''}
+          </AppText>
+          <AppText variant="number">{formatCurrency(p.price / 100, p.currency)}</AppText>
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -201,5 +277,8 @@ const useStyles = makeStyles(t => ({
   },
   flex: { flex: 1 },
   footer: { gap: t.spacing.sm, marginTop: t.spacing.sm },
+  price: { alignItems: 'flex-end' },
+  history: { gap: t.spacing.sm, marginTop: t.spacing.md },
+  historyRow: { flexDirection: 'row', justifyContent: 'space-between' },
   chips: { gap: 8 },
 }));

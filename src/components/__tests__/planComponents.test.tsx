@@ -8,6 +8,8 @@ import { useRateStore } from '@/store/useRateStore';
 import { useSubscriptionStore } from '@/store/useSubscriptionStore';
 import { useTransactionStore } from '@/store/useTransactionStore';
 import { useUserStore } from '@/store/useUserStore';
+import { useWalletStore } from '@/store/useWalletStore';
+import { all } from '@/api/sql';
 import CategoryManager from '@/components/CategoryManager';
 import SubscriptionManager from '@/components/SubscriptionManager';
 import GroceryList from '@/components/GroceryList';
@@ -151,10 +153,26 @@ describe('GroceryList', () => {
     fireEvent.press(screen.getByTestId(`grocery-${mealie.id}`));
     expect(screen.getByRole('checkbox', { name: 'Bread' })).toBeChecked();
 
-    fireEvent.press(screen.getByRole('button', { name: 'EcoCash' }));
+    let eco = 0;
+    act(() => {
+      eco = useWalletStore.getState().addWallet({ method: 'ecocash', currency: 'USD' });
+    });
+    fireEvent.press(screen.getByTestId(`basket-wallet-${eco}`));
+    fireEvent.changeText(screen.getByLabelText('Shop (optional)'), 'OK Mart');
     fireEvent.press(screen.getByTestId('log-basket'));
     const [tx] = useTransactionStore.getState().transactions;
-    expect(tx).toMatchObject({ amount: 100 + 1000, currency: 'USD', payment_method: 'ecocash', category_id: cat('Groceries')!.id });
+    expect(tx).toMatchObject({
+      amount: 100 + 1000,
+      currency: 'USD',
+      payment_method: 'ecocash',
+      wallet_id: eco,
+      note: 'Groceries at OK Mart',
+      category_id: cat('Groceries')!.id,
+    });
+    expect(all<{ store: string }>("SELECT store FROM grocery_prices WHERE store <> ''")).toEqual([
+      { store: 'OK Mart' },
+      { store: 'OK Mart' },
+    ]);
     expect(useGroceryStore.getState().groceryItems.every(i => !i.is_checked)).toBe(true);
 
     fireEvent.press(screen.getByRole('button', { name: 'Undo' }));
@@ -174,6 +192,41 @@ describe('GroceryList', () => {
       ['Brown bread', 120],
       ['Milk', 120],
     ]);
+  });
+});
+
+describe('Grocery prices', () => {
+  it('shows price changes, the basket trend, shop chips and the cheapest shop', () => {
+    jest.setSystemTime(new Date(2026, 9, 1));
+    const id = useGroceryStore.getState().addGroceryItem({ name: 'Cooking oil', default_price: 400, currency: 'USD' });
+    useGroceryStore.getState().addGroceryItem({ name: 'Salt', default_price: 100, currency: 'USD' });
+    const item = () => useGroceryStore.getState().groceryItems.find(i => i.id === id)!;
+
+    jest.setSystemTime(new Date(2026, 10, 1));
+    useGroceryStore.getState().updateGroceryItem({ ...item(), is_checked: true });
+    useGroceryStore.getState().finalizeShopping({ store: 'TM' });
+    jest.setSystemTime(new Date(2026, 11, 1));
+    useGroceryStore.getState().updateGroceryItem({ ...item(), default_price: 450, is_checked: true });
+    useGroceryStore.getState().finalizeShopping({ store: 'OK Mart' });
+
+    renderWithProviders(<GroceryList />);
+    expect(screen.getByTestId(`price-change-${id}`)).toHaveTextContent('▲ 13%');
+    expect(screen.getByTestId('basket-trend')).toHaveTextContent('▲ Your list costs 10% more than on 1 Oct');
+
+    fireEvent.press(screen.getByRole('button', { name: 'Edit Cooking oil' }));
+    expect(screen.getByTestId('cheapest-shop')).toHaveTextContent('Cheapest at TM: $4.00 (vs $4.50 at OK Mart)');
+    expect(screen.getByTestId('price-history')).toHaveTextContent(/1 Dec 2026 · OK Mart/);
+    fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+
+    fireEvent.press(screen.getByTestId(`grocery-${id}`));
+    fireEvent.press(screen.getByTestId('shop-TM'));
+    expect(screen.getByLabelText('Shop (optional)').props.value).toBe('TM');
+  });
+
+  it('drops an item’s prices when it is removed', () => {
+    const id = useGroceryStore.getState().addGroceryItem({ name: 'Rice', default_price: 300, currency: 'USD' });
+    useGroceryStore.getState().deleteGroceryItem(id);
+    expect(all('SELECT * FROM grocery_prices')).toEqual([]);
   });
 });
 

@@ -1,113 +1,87 @@
 import { create } from 'zustand';
 import { PaymentMethod } from '@/constants/paymentMethods';
 import { convertAmountCents } from '@/utils/finance';
-import { openLegacyDatabase } from '@/api/sqliteCompat';
 import { GroceryItemRow } from '@/api/db';
+import { all, atomically, insert, run } from '@/api/sql';
+import { deletePrices, recordPrice } from '@/api/prices';
 import { useTransactionStore } from './useTransactionStore';
 import { useCategoryStore } from './useCategoryStore';
 import { useUserStore } from './useUserStore';
 import { useRateStore } from './useRateStore';
-
-const db = openLegacyDatabase('dark-luxury.db');
+import { useWalletStore } from './useWalletStore';
 
 type State = {
   groceryItems: GroceryItemRow[];
+  /** Bumped whenever prices are recorded, so price views refresh. */
+  pricesVersion: number;
 };
 
 type Actions = {
   fetchGroceryItems: () => void;
-  addGroceryItem: (item: Omit<GroceryItemRow, 'id' | 'is_checked'>) => void;
+  addGroceryItem: (item: Omit<GroceryItemRow, 'id' | 'is_checked'>) => number;
   updateGroceryItem: (item: GroceryItemRow) => void;
   deleteGroceryItem: (id: number) => void;
   resetList: () => void;
-  /** Logs ticked items as one Groceries expense and unticks them. Returns the transaction id. */
-  finalizeShopping: (opts?: { method?: PaymentMethod }) => number | null;
+  /**
+   * Logs ticked items as one Groceries expense (from a wallet when given),
+   * saves today's prices (and shop) for each, and unticks them.
+   * Returns the transaction id.
+   */
+  finalizeShopping: (opts?: { method?: PaymentMethod; walletId?: number | null; store?: string }) => number | null;
 };
 
 export const useGroceryStore = create<State & Actions>((set, get) => ({
   groceryItems: [],
+  pricesVersion: 0,
 
   fetchGroceryItems: () => {
-    db.transaction(tx => {
-      tx.executeSql(
-        'SELECT * FROM grocery_items',
-        [],
-        (_, { rows }) => {
-          set({ groceryItems: rows._array.map(item => ({ ...item, is_checked: !!item.is_checked })) });
-        },
-        (_, error) => {
-          console.error('Error fetching grocery items:', error);
-          return true;
-        }
-      );
-    });
+    const rows = all<Omit<GroceryItemRow, 'is_checked'> & { is_checked: number }>('SELECT * FROM grocery_items ORDER BY id');
+    set({ groceryItems: rows.map(item => ({ ...item, is_checked: !!item.is_checked })) });
   },
 
-  addGroceryItem: (item) => {
-    db.transaction(tx => {
-      tx.executeSql(
-        'INSERT INTO grocery_items (name, default_price, currency) VALUES (?, ?, ?)',
-        [item.name, item.default_price, item.currency],
-        () => {
-          get().fetchGroceryItems();
-        },
-        (_, error) => {
-          console.error('Error adding grocery item:', error);
-          return true;
-        }
-      );
+  addGroceryItem: item => {
+    const id = atomically(() => {
+      const newId = insert('INSERT INTO grocery_items (name, default_price, currency) VALUES (?, ?, ?)', [
+        item.name,
+        item.default_price,
+        item.currency,
+      ]);
+      recordPrice(newId, item.default_price, item.currency);
+      return newId;
     });
+    set(s => ({ pricesVersion: s.pricesVersion + 1 }));
+    get().fetchGroceryItems();
+    return id;
   },
 
-  updateGroceryItem: (item) => {
-    db.transaction(tx => {
-      tx.executeSql(
-        'UPDATE grocery_items SET name = ?, default_price = ?, currency = ?, is_checked = ? WHERE id = ?',
-        [item.name, item.default_price, item.currency, item.is_checked ? 1 : 0, item.id],
-        () => {
-          get().fetchGroceryItems();
-        },
-        (_, error) => {
-          console.error('Error updating grocery item:', error);
-          return true;
-        }
-      );
+  updateGroceryItem: item => {
+    atomically(() => {
+      run('UPDATE grocery_items SET name = ?, default_price = ?, currency = ?, is_checked = ? WHERE id = ?', [
+        item.name,
+        item.default_price,
+        item.currency,
+        item.is_checked ? 1 : 0,
+        item.id,
+      ]);
+      if (recordPrice(item.id, item.default_price, item.currency)) set(s => ({ pricesVersion: s.pricesVersion + 1 }));
     });
+    get().fetchGroceryItems();
   },
 
-  deleteGroceryItem: (id) => {
-    db.transaction(tx => {
-      tx.executeSql(
-        'DELETE FROM grocery_items WHERE id = ?',
-        [id],
-        () => {
-          get().fetchGroceryItems();
-        },
-        (_, error) => {
-          console.error('Error deleting grocery item:', error);
-          return true;
-        }
-      );
+  deleteGroceryItem: id => {
+    atomically(() => {
+      deletePrices(id);
+      run('DELETE FROM grocery_items WHERE id = ?', [id]);
     });
+    get().fetchGroceryItems();
   },
 
   resetList: () => {
-    db.transaction(tx => {
-      tx.executeSql(
-        'UPDATE grocery_items SET is_checked = 0',
-        [],
-        () => {
-          get().fetchGroceryItems();
-        },
-        (_, error) => {
-          console.error('Error resetting grocery list:', error);
-          return true;
-        }
-      );
-    });
+    run('UPDATE grocery_items SET is_checked = 0');
+    get().fetchGroceryItems();
   },
 
-  finalizeShopping: (opts) => {
+  finalizeShopping: opts => {
     const { groceryItems } = get();
     const { addTransaction } = useTransactionStore.getState();
     const { categories } = useCategoryStore.getState();
@@ -115,13 +89,15 @@ export const useGroceryStore = create<State & Actions>((set, get) => ({
     const { lastRate } = useRateStore.getState();
 
     const checkedItems = groceryItems.filter(item => item.is_checked);
-    if (checkedItems.length === 0) {
-      return null; // No items to log
-    }
+    if (checkedItems.length === 0) return null;
 
-    // Items can be priced in either currency; total in the primary one.
+    const wallet =
+      opts?.walletId != null ? useWalletStore.getState().wallets.find(w => w.id === opts.walletId) : undefined;
+    const currency = wallet?.currency ?? primaryCurrency;
+
+    // Items can be priced in either currency; total in the paying currency.
     const total = checkedItems.reduce(
-      (sum, item) => sum + convertAmountCents(item.default_price, item.currency, primaryCurrency, lastRate || 1),
+      (sum, item) => sum + convertAmountCents(item.default_price, item.currency, currency, lastRate || 1),
       0,
     );
 
@@ -130,18 +106,25 @@ export const useGroceryStore = create<State & Actions>((set, get) => ({
       categories.find(c => c.type === 'expense') ??
       null;
 
+    const store = opts?.store?.trim() ?? '';
+    const now = Date.now();
     const id = addTransaction({
       type: 'expense',
       amount: total,
-      currency: primaryCurrency,
+      currency,
       rate: lastRate || 1.0,
       category_id: groceriesCategory ? groceriesCategory.id : null,
-      note: 'Grocery Shopping',
-      payment_method: opts?.method ?? 'cash',
-      timestamp: Date.now(),
+      note: store ? `Groceries at ${store}` : 'Grocery Shopping',
+      payment_method: wallet?.method ?? opts?.method ?? 'cash',
+      wallet_id: wallet?.id,
+      timestamp: now,
     });
 
-    get().resetList(); // Uncheck all items after finalizing
+    atomically(() => {
+      for (const item of checkedItems) recordPrice(item.id, item.default_price, item.currency, store, now);
+    });
+    set(s => ({ pricesVersion: s.pricesVersion + 1 }));
+    get().resetList();
     return id;
   },
 }));
