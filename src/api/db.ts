@@ -51,6 +51,23 @@ export interface SubscriptionRow {
   category_id: number | null;
 }
 
+export interface CategoryBudgetRow {
+  category_id: number;
+  limit_cents: number;
+  currency: 'USD' | 'ZiG';
+}
+
+export interface GoalRow {
+  id: number;
+  name: string;
+  icon: string;
+  target_cents: number;
+  saved_cents: number;
+  currency: 'USD' | 'ZiG';
+  deadline: number | null;
+  created_at: number;
+}
+
 export interface SavingsGoalRow {
   id: number;
   month: string; // Format: YYYY-MM
@@ -210,6 +227,30 @@ const MIGRATIONS: ReadonlyArray<(tx: any) => void> = [
     tx.executeSql('ALTER TABLE transactions_v4 RENAME TO transactions;');
     tx.executeSql('CREATE INDEX IF NOT EXISTS idx_transactions_timestamp ON transactions(timestamp);');
     tx.executeSql('CREATE INDEX IF NOT EXISTS idx_transactions_category ON transactions(category_id);');
+  },
+
+  // v5 — per-category monthly budgets and savings goals
+  (tx) => {
+    tx.executeSql(
+      `CREATE TABLE IF NOT EXISTS category_budgets (
+        category_id INTEGER PRIMARY KEY NOT NULL,
+        limit_cents INTEGER NOT NULL CHECK(limit_cents > 0),
+        currency TEXT NOT NULL CHECK(currency IN ('USD', 'ZiG')),
+        FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE CASCADE
+      );`
+    );
+    tx.executeSql(
+      `CREATE TABLE IF NOT EXISTS goals (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        icon TEXT NOT NULL DEFAULT 'flag',
+        target_cents INTEGER NOT NULL CHECK(target_cents > 0),
+        saved_cents INTEGER NOT NULL DEFAULT 0 CHECK(saved_cents >= 0),
+        currency TEXT NOT NULL CHECK(currency IN ('USD', 'ZiG')),
+        deadline INTEGER,
+        created_at INTEGER NOT NULL
+      );`
+    );
   },
 ];
 

@@ -74,6 +74,7 @@ export const useCategoryStore = create<State & Actions>((set, get) => ({
 
   deleteCategory: (id) => {
     db.transaction(tx => {
+      tx.executeSql('DELETE FROM category_budgets WHERE category_id = ?', [id], undefined, () => true);
       tx.executeSql(
         'DELETE FROM categories WHERE id = ?',
         [id],
