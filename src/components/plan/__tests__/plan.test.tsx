@@ -111,6 +111,37 @@ describe('Goals', () => {
     expect(screen.getByTestId('confetti')).toBeTruthy();
   });
 
+  it('sets a deadline, shows the weekly plan and takes money out from the detail sheet', () => {
+    renderWithProviders(<Goals />);
+    fireEvent.press(screen.getByRole('button', { name: 'Create a goal' }));
+    fireEvent.changeText(screen.getByLabelText('Name'), 'Laptop');
+    fireEvent.changeText(screen.getByLabelText('Target'), '520');
+    fireEvent.press(screen.getByRole('button', { name: '6 months' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Create goal' }));
+    const goal = useGoalStore.getState().goals[0];
+    expect(goal.deadline).toBeGreaterThan(Date.now());
+    expect(screen.getByText(/^\$\d+\.\d{2}\/week to make \w{3} \d{4}$/)).toBeTruthy();
+
+    act(() => useGoalStore.getState().contribute(goal.id, 5000));
+    fireEvent.press(screen.getByTestId(`goal-open-${goal.id}`));
+    expect(screen.getByTestId('goal-saved')).toHaveTextContent('$50.00');
+    fireEvent.press(screen.getByRole('button', { name: 'Take money out' }));
+    fireEvent.changeText(screen.getByTestId('amount-sheet-input'), '20');
+    fireEvent.press(screen.getByRole('button', { name: 'Take out' }));
+    expect(useGoalStore.getState().goals[0].saved_cents).toBe(3000);
+    expect(screen.getByText('$20.00 taken out of Laptop')).toBeTruthy();
+  });
+
+  it('deletes a goal after a second tap', () => {
+    useGoalStore.getState().addGoal({ name: 'Bike', icon: 'flag', target_cents: 100, currency: 'USD' });
+    renderWithProviders(<Goals />);
+    const id = useGoalStore.getState().goals[0].id;
+    fireEvent.press(screen.getByTestId(`goal-open-${id}`));
+    fireEvent.press(screen.getByRole('button', { name: 'Delete goal' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Tap again to delete goal' }));
+    expect(useGoalStore.getState().goals).toHaveLength(0);
+  });
+
   it('validates new goals', () => {
     renderWithProviders(<Goals />);
     fireEvent.press(screen.getByText('+ New goal'));

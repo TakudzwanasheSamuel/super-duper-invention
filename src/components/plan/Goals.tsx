@@ -14,12 +14,15 @@ import {
   ProgressRing,
   SectionHeader,
   SegmentedControl,
+  Sheet,
+  Chip,
   TextField,
   useToast,
 } from '@/components/ui';
 import { useGoalStore } from '@/store/useGoalStore';
 import { useUserStore } from '@/store/useUserStore';
-import { goalProgress } from '@/features/budget/compute';
+import { endOfMonthIn, goalPlan, GoalPlan, goalProgress } from '@/features/budget/compute';
+import { MONTHS_SHORT, shortDate } from '@/utils/dates';
 import { entryToCents } from '@/features/quick-add/amountEntry';
 import { formatCurrency } from '@/utils/finance';
 import type { GoalRow } from '@/api/db';
@@ -42,8 +45,13 @@ export function Goals() {
   const toast = useToast();
   const goals = useGoalStore(s => s.goals);
   const contribute = useGoalStore(s => s.contribute);
+  const withdraw = useGoalStore(s => s.withdraw);
+  const removeGoal = useGoalStore(s => s.deleteGoal);
   const [creating, setCreating] = useState(false);
   const [adding, setAdding] = useState<GoalRow | null>(null);
+  const [taking, setTaking] = useState<GoalRow | null>(null);
+  const [openId, setOpenId] = useState<number | null>(null);
+  const open = goals.find(g => g.id === openId) ?? null;
   const [celebrate, setCelebrate] = useState(false);
 
   return (
@@ -62,7 +70,7 @@ export function Goals() {
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.scroll}>
           {goals.map(g => (
-            <GoalCard key={g.id} goal={g} onAdd={() => setAdding(g)} />
+            <GoalCard key={g.id} goal={g} onAdd={() => setAdding(g)} onOpen={() => setOpenId(g.id)} />
           ))}
         </ScrollView>
       )}
@@ -89,43 +97,178 @@ export function Goals() {
         }}
         onClose={() => setAdding(null)}
       />
+      <AmountSheet
+        visible={taking != null}
+        title={taking ? `Take out of ${taking.name}` : ''}
+        subtitle={
+          taking
+            ? `Up to ${formatCurrency(taking.saved_cents / 100, taking.currency)}. It goes back to your wallet.`
+            : ''
+        }
+        defaultCurrency={taking?.currency ?? 'USD'}
+        lockCurrency
+        confirmLabel="Take out"
+        onSubmit={({ cents }) => {
+          if (!taking) return;
+          const out = withdraw(taking.id, cents);
+          setTaking(null);
+          toast.show({
+            message: `${formatCurrency(out / 100, taking.currency)} taken out of ${taking.name}`,
+            tone: 'info',
+          });
+        }}
+        onClose={() => setTaking(null)}
+      />
+      <GoalDetailSheet
+        goal={open}
+        onClose={() => setOpenId(null)}
+        onAdd={() => (setOpenId(null), setAdding(open))}
+        onTake={() => (setOpenId(null), setTaking(open))}
+        onDelete={() => {
+          if (!open) return;
+          removeGoal(open.id);
+          setOpenId(null);
+          toast.show({ message: `${open.name} deleted`, tone: 'info' });
+        }}
+      />
       <NewGoalSheet visible={creating} onClose={() => setCreating(false)} />
       {celebrate ? (
-        <ConfettiCannon count={160} origin={{ x: -10, y: 0 }} fadeOut autoStart onAnimationEnd={() => setCelebrate(false)} />
+        <ConfettiCannon
+          count={160}
+          origin={{ x: -10, y: 0 }}
+          fadeOut
+          autoStart
+          onAnimationEnd={() => setCelebrate(false)}
+        />
       ) : null}
     </View>
   );
 }
 
-function GoalCard({ goal, onAdd }: { goal: GoalRow; onAdd: () => void }) {
+export function planLabel(plan: GoalPlan, currency: 'USD' | 'ZiG', deadline?: number | null) {
+  switch (plan.kind) {
+    case 'done':
+      return 'Done! 🎉';
+    case 'open':
+      return 'No deadline';
+    case 'late':
+      return `Past ${deadline ? shortDate(deadline) : 'deadline'}: ${formatCurrency(plan.remaining / 100, currency)} to go`;
+    case 'plan': {
+      const d = new Date(deadline!);
+      return `${formatCurrency(plan.perWeek / 100, currency)}/week to make ${MONTHS_SHORT[d.getMonth()]} ${d.getFullYear()}`;
+    }
+  }
+}
+
+function GoalCard({ goal, onAdd, onOpen }: { goal: GoalRow; onAdd: () => void; onOpen: () => void }) {
   const t = useTheme();
   const styles = useStyles();
   const p = goalProgress(goal.saved_cents, goal.target_cents);
-  const color = p.done ? t.colors.success : t.colors.primaryAlt;
+  const plan = goalPlan(goal.saved_cents, goal.target_cents, goal.deadline);
+  const color = p.done ? t.colors.success : plan.kind === 'late' ? t.colors.danger : t.colors.primaryAlt;
   return (
     <Card style={styles.goal} testID={`goal-${goal.id}`}>
       <View style={styles.goalBody}>
-        <ProgressRing
-          progress={p.ratio}
-          size={72}
-          stroke={8}
-          color={color}
-          accessibilityLabel={`${goal.name} ${Math.round(p.ratio * 100)} percent saved`}
+        <Pressable
+          testID={`goal-open-${goal.id}`}
+          accessibilityRole="button"
+          accessibilityLabel={`${goal.name}: ${Math.round(p.ratio * 100)} percent saved. ${planLabel(plan, goal.currency, goal.deadline)}. Open details`}
+          onPress={onOpen}
+          style={styles.goalBody}
         >
-          <Ionicons name={(p.done ? 'checkmark' : goal.icon) as any} size={24} color={color} />
-        </ProgressRing>
-        <AppText variant="heading" numberOfLines={1}>
-          {goal.name}
-        </AppText>
-        <AmountText value={goal.saved_cents / 100} currency={goal.currency} variant="title" />
-        <AppText variant="caption" tone="muted">
-          {p.done ? 'Done! 🎉' : `of ${formatCurrency(goal.target_cents / 100, goal.currency)}`}
-        </AppText>
+          <ProgressRing
+            progress={p.ratio}
+            size={72}
+            stroke={8}
+            color={color}
+            accessibilityLabel={`${goal.name} ${Math.round(p.ratio * 100)} percent saved`}
+          >
+            <Ionicons name={(p.done ? 'checkmark' : goal.icon) as any} size={24} color={color} />
+          </ProgressRing>
+          <AppText variant="heading" numberOfLines={1}>
+            {goal.name}
+          </AppText>
+          <AmountText value={goal.saved_cents / 100} currency={goal.currency} variant="title" />
+          <AppText variant="caption" tone="muted">
+            {p.done ? 'Done! 🎉' : `of ${formatCurrency(goal.target_cents / 100, goal.currency)}`}
+          </AppText>
+          {!p.done && goal.deadline ? (
+            <AppText
+              variant="caption"
+              style={{ color: plan.kind === 'late' ? t.colors.danger : t.colors.textFaint }}
+              align="center"
+              numberOfLines={2}
+            >
+              {planLabel(plan, goal.currency, goal.deadline)}
+            </AppText>
+          ) : null}
+        </Pressable>
         {!p.done ? <Button label="Add money" size="sm" variant="secondary" icon="add" onPress={onAdd} /> : null}
       </View>
     </Card>
   );
 }
+
+function GoalDetailSheet({
+  goal,
+  onClose,
+  onAdd,
+  onTake,
+  onDelete,
+}: {
+  goal: GoalRow | null;
+  onClose: () => void;
+  onAdd: () => void;
+  onTake: () => void;
+  onDelete: () => void;
+}) {
+  const t = useTheme();
+  const styles = useStyles();
+  const [confirm, setConfirm] = useState(false);
+  if (!goal) return null;
+  const p = goalProgress(goal.saved_cents, goal.target_cents);
+  const plan = goalPlan(goal.saved_cents, goal.target_cents, goal.deadline);
+  return (
+    <Sheet
+      visible
+      title={goal.name}
+      subtitle={planLabel(plan, goal.currency, goal.deadline)}
+      onClose={() => (setConfirm(false), onClose())}
+      footer={
+        <>
+          {!p.done ? <Button label="Add money" icon="add" fullWidth onPress={onAdd} /> : null}
+          {goal.saved_cents > 0 ? (
+            <Button label="Take money out" icon="arrow-undo" variant="secondary" fullWidth onPress={onTake} />
+          ) : null}
+          <Button
+            label={confirm ? 'Tap again to delete goal' : 'Delete goal'}
+            variant="ghost"
+            size="sm"
+            onPress={() => (confirm ? (setConfirm(false), onDelete()) : setConfirm(true))}
+          />
+        </>
+      }
+    >
+      <View style={styles.detail}>
+        <ProgressRing progress={p.ratio} size={120} stroke={12} color={p.done ? t.colors.success : t.colors.primaryAlt}>
+          <AppText variant="title">{Math.round(p.ratio * 100)}%</AppText>
+        </ProgressRing>
+        <AmountText value={goal.saved_cents / 100} currency={goal.currency} variant="display" testID="goal-saved" />
+        <AppText variant="caption" tone="muted">
+          of {formatCurrency(goal.target_cents / 100, goal.currency)}
+          {goal.deadline ? ` by ${shortDate(goal.deadline)} ${new Date(goal.deadline).getFullYear()}` : ''}
+        </AppText>
+      </View>
+    </Sheet>
+  );
+}
+
+const DEADLINES = [
+  { label: 'No date', months: null },
+  { label: '3 months', months: 3 },
+  { label: '6 months', months: 6 },
+  { label: '1 year', months: 12 },
+] as const;
 
 function NewGoalSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const t = useTheme();
@@ -138,12 +281,14 @@ function NewGoalSheet({ visible, onClose }: { visible: boolean; onClose: () => v
   const [target, setTarget] = useState('');
   const [currency, setCurrency] = useState<'USD' | 'ZiG'>(primary);
   const [icon, setIcon] = useState<(typeof GOAL_ICONS)[number]>('flag');
+  const [months, setMonths] = useState<number | null>(null);
   const [error, setError] = useState<string>();
 
   const reset = () => {
     setName('');
     setTarget('');
     setIcon('flag');
+    setMonths(null);
     setError(undefined);
   };
 
@@ -151,7 +296,7 @@ function NewGoalSheet({ visible, onClose }: { visible: boolean; onClose: () => v
     const cents = entryToCents(target.replace(/,/g, '').trim());
     if (!name.trim()) return setError('Give your goal a name');
     if (cents <= 0) return setError('Set a target above 0');
-    addGoal({ name, icon, target_cents: cents, currency });
+    addGoal({ name, icon, target_cents: cents, currency, deadline: months ? endOfMonthIn(months) : null });
     toast.show({ message: `Goal created: ${name.trim()}` });
     reset();
     onClose();
@@ -186,7 +331,21 @@ function NewGoalSheet({ visible, onClose }: { visible: boolean; onClose: () => v
             value={currency}
             onChange={setCurrency}
           />
-          <TextField label="Target" placeholder="0.00" keyboardType="decimal-pad" value={target} onChangeText={setTarget} />
+          <TextField
+            label="Target"
+            placeholder="0.00"
+            keyboardType="decimal-pad"
+            value={target}
+            onChangeText={setTarget}
+          />
+          <AppText variant="caption" tone="muted">
+            By when?
+          </AppText>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.icons}>
+            {DEADLINES.map(d => (
+              <Chip key={d.label} label={d.label} selected={months === d.months} onPress={() => setMonths(d.months)} />
+            ))}
+          </ScrollView>
           {error ? (
             <AppText variant="caption" tone="danger" accessibilityRole="alert">
               {error}
@@ -204,8 +363,12 @@ const useStyles = makeStyles(t => ({
   scroll: { gap: t.spacing.md, paddingRight: t.spacing.xl },
   goal: { width: 176 },
   goalBody: { alignItems: 'center', gap: 4 },
+  detail: { alignItems: 'center', gap: t.spacing.sm },
   modalRoot: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { ...({ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 } as const), backgroundColor: t.colors.overlay },
+  backdrop: {
+    ...({ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 } as const),
+    backgroundColor: t.colors.overlay,
+  },
   sheet: {
     backgroundColor: t.colors.surface,
     borderTopLeftRadius: t.radius.xxl,

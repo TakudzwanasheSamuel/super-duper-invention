@@ -148,3 +148,44 @@ describe('useGoalStore', () => {
     expect(useGoalStore.getState().goals[0]).toMatchObject({ name: 'MacBook', target_cents: 90000 });
   });
 });
+
+describe('income excludes savings withdrawals', () => {
+  it('nets money taken back out of savings', () => {
+    const add = useTransactionStore.getState().addTransaction;
+    add({ ...base, amount: 5000, category_id: cat('Savings'), timestamp: Date.now() });
+    add({ ...base, type: 'income', amount: 2000, category_id: cat('Savings'), timestamp: Date.now() });
+    add({ ...base, type: 'income', amount: 30000, category_id: cat('Income'), timestamp: Date.now() });
+    useBudgetStore.getState().refresh();
+    expect(useBudgetStore.getState().monthIncome).toBe(30000);
+    expect(useBudgetStore.getState().monthSaved).toBe(3000);
+  });
+});
+
+describe('goal withdrawals and plans', () => {
+  beforeEach(() => useGoalStore.getState().fetchGoals());
+
+  it('takes money out (capped), back into a wallet, without counting as income', () => {
+    const g = useGoalStore.getState();
+    g.addGoal({ name: 'Trip', icon: 'airplane', target_cents: 10000, currency: 'USD' });
+    const id = useGoalStore.getState().goals[0].id;
+    useGoalStore.getState().contribute(id, 4000, { logTransaction: true });
+    expect(useGoalStore.getState().withdraw(id, 9999)).toBe(4000);
+    expect(useGoalStore.getState().goals[0].saved_cents).toBe(0);
+    expect(useTransactionStore.getState().transactions[0]).toMatchObject({ type: 'income', amount: 4000, note: 'From goal: Trip' });
+    useBudgetStore.getState().refresh();
+    expect(useBudgetStore.getState().monthIncome).toBe(0);
+    expect(useBudgetStore.getState().monthSaved).toBe(0);
+    expect(useGoalStore.getState().withdraw(id, 100)).toBe(0);
+  });
+
+  it('works out a weekly plan', () => {
+    const { goalPlan, endOfMonthIn } = jest.requireActual('@/features/budget/compute');
+    const now = new Date(2026, 11, 16).getTime();
+    expect(goalPlan(10000, 10000, null, now)).toEqual({ kind: 'done' });
+    expect(goalPlan(0, 10000, null, now)).toEqual({ kind: 'open' });
+    expect(goalPlan(0, 10000, now - 1, now)).toEqual({ kind: 'late', remaining: 10000 });
+    const deadline = now + 10 * 7 * 864e5;
+    expect(goalPlan(2000, 10000, deadline, now)).toEqual({ kind: 'plan', perWeek: 800, weeksLeft: 10, remaining: 8000 });
+    expect(new Date(endOfMonthIn(6, new Date(2026, 11, 16)))).toEqual(new Date(2027, 5, 30, 23, 59, 59));
+  });
+});

@@ -2,11 +2,10 @@ import { create } from 'zustand';
 import { openLegacyDatabase } from '@/api/sqliteCompat';
 import { CategoryBudgetRow } from '@/api/db';
 import { getPref, setPref } from '@/api/prefs';
-import { activeDays, expenseByCategory, totalsByTypeAndCurrency } from '@/api/queries';
+import { activeDays, expenseByCategory, totalsByCategory } from '@/api/queries';
 import { holdingsByCurrency } from '@/api/wallets';
 import { convertAmountCents } from '@/utils/finance';
 import {
-  incomeAndExpense,
   Money,
   monthInfo,
   spendByCategory,
@@ -91,9 +90,10 @@ export const useBudgetStore = create<State & Actions>((set, get) => ({
     const m = monthInfo();
 
     const holdings = holdingsByCurrency();
-    const month = totalsByTypeAndCurrency(m.start, m.end);
-    const { income } = incomeAndExpense(month, primary, rate);
     const byCat = spendByCategory(expenseByCategory(m.start, m.end), names, primary, rate);
+    // Money taken back out of savings is not income, and reduces what was saved.
+    const inc = spendByCategory(totalsByCategory('income', m.start, m.end), names, primary, rate);
+    const income = inc.spent;
 
     const spentByCategory: Record<string, number> = {};
     byCat.byCategory.forEach((v, k) => {
@@ -108,7 +108,7 @@ export const useBudgetStore = create<State & Actions>((set, get) => ({
       holdings,
       monthIncome: income,
       monthSpent: byCat.spent,
-      monthSaved: byCat.saved,
+      monthSaved: byCat.saved - inc.saved,
       spentByCategory,
       activeDays: activeDays(),
     });

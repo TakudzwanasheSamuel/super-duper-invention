@@ -61,29 +61,64 @@ describe('CategoryManager', () => {
 });
 
 describe('SubscriptionManager', () => {
-  it('adds, totals in the primary currency, schedules a reminder and removes', async () => {
+  it('adds a bill, schedules its reminder, marks it paid with undo, and removes it', async () => {
     renderWithProviders(<SubscriptionManager />);
     fireEvent.press(screen.getByRole('button', { name: 'Add' }));
-    fireEvent.press(screen.getByRole('button', { name: 'Add subscription' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Add bill' }));
     expect(screen.getByText('Enter the service name')).toBeTruthy();
 
     fireEvent.changeText(screen.getByLabelText('Service'), 'DStv Compact');
     fireEvent.changeText(screen.getByLabelText('Amount'), '29');
-    fireEvent.changeText(screen.getByLabelText('Billing day'), '5');
-    fireEvent.press(screen.getByRole('button', { name: 'Add subscription' }));
+    fireEvent.changeText(screen.getByLabelText('Day of month'), String(new Date().getDate()));
+    fireEvent.press(screen.getByRole('button', { name: 'Add bill' }));
 
     const [sub] = useSubscriptionStore.getState().subscriptions;
+    expect(sub).toMatchObject({ service_name: 'DStv Compact', amount: 2900, type: 'expense', category_id: cat('Subscriptions')!.id });
+    expect(screen.getByTestId('subs-burn')).toHaveTextContent('$29.00');
     await act(async () => {});
     const Notifications = jest.requireMock('expo-notifications');
     expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledWith(
-      expect.objectContaining({ trigger: expect.objectContaining({ day: 5, hour: 9, repeats: true }) }),
+      expect.objectContaining({ content: expect.objectContaining({ title: 'Bill due today' }), trigger: expect.objectContaining({ hour: 9, repeats: true }) }),
     );
-    expect(sub).toMatchObject({ service_name: 'DStv Compact', amount: 2900, billing_day: 5, category_id: cat('Subscriptions')!.id });
-    expect(screen.getByTestId('subs-burn')).toHaveTextContent('$29.00');
+
+    expect(screen.getByTestId(`sub-status-${sub.id}`)).toHaveTextContent(/^Due today/);
+    fireEvent.press(screen.getByTestId(`pay-${sub.id}`));
+    expect(useTransactionStore.getState().transactions[0]).toMatchObject({ amount: 2900, note: 'DStv Compact', type: 'expense' });
+    expect(screen.getByTestId(`sub-status-${sub.id}`)).toHaveTextContent(/^Paid ✓/);
+    fireEvent.press(screen.getByRole('button', { name: 'Undo' }));
+    expect(useTransactionStore.getState().transactions).toHaveLength(0);
+    expect(screen.getByTestId(`sub-status-${sub.id}`)).toHaveTextContent(/^Due today/);
 
     fireEvent.press(screen.getByTestId(`sub-${sub.id}`));
-    fireEvent.press(screen.getByRole('button', { name: 'Remove subscription' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Remove bill' }));
     expect(useSubscriptionStore.getState().subscriptions).toHaveLength(0);
+  });
+
+  it('adds salary into a wallet, totals income separately and can auto-log', () => {
+    const { resolveWalletId } = jest.requireActual('@/api/wallets');
+    const { useWalletStore } = jest.requireActual('@/store/useWalletStore');
+    const bank = resolveWalletId('bank', 'USD');
+    useWalletStore.getState().fetch();
+    renderWithProviders(<SubscriptionManager />);
+    fireEvent.press(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.press(screen.getByRole('tab', { name: 'Income' }));
+    fireEvent.changeText(screen.getByLabelText('Name'), 'Salary');
+    fireEvent.changeText(screen.getByLabelText('Amount'), '850');
+    fireEvent.changeText(screen.getByLabelText('Day of month'), '1');
+    fireEvent.press(screen.getByTestId(`recurring-wallet-${bank}`));
+    fireEvent(screen.getByTestId('new-auto-log'), 'valueChange', true);
+    fireEvent.press(screen.getByRole('button', { name: 'Add income' }));
+
+    const sub = useSubscriptionStore.getState().subscriptions[0];
+    expect(sub).toMatchObject({ type: 'income', wallet_id: bank, auto_log: 1, category_id: cat('Income')!.id });
+    expect(screen.getByTestId('subs-income')).toHaveTextContent('$850.00');
+    expect(screen.getByTestId('subs-burn')).toHaveTextContent('$0.00');
+
+    act(() => {
+      useSubscriptionStore.getState().processAutoLog();
+    });
+    expect(useTransactionStore.getState().transactions[0]).toMatchObject({ type: 'income', amount: 85000, wallet_id: bank });
+    expect(useSubscriptionStore.getState().processAutoLog()).toHaveLength(0);
   });
 });
 

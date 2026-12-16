@@ -25,6 +25,11 @@ type Actions = {
    * aside (savings are excluded from spending figures).
    */
   contribute: (id: number, cents: number, opts?: { logTransaction?: boolean }) => void;
+  /**
+   * Take money back out of a goal (capped at what's saved). Logs it as money
+   * coming back from Savings, so it isn't counted as income.
+   */
+  withdraw: (id: number, cents: number) => number;
 };
 
 function ensureSavingsCategoryId(): number | null {
@@ -109,5 +114,29 @@ export const useGoalStore = create<State & Actions>((set, get) => ({
       });
     }
     get().fetchGoals();
+  },
+
+  withdraw: (id, cents) => {
+    const goal = get().goals.find(x => x.id === id);
+    if (!goal || cents <= 0) return 0;
+    const out = Math.min(cents, goal.saved_cents);
+    if (out <= 0) return 0;
+    db.transaction(tx => {
+      tx.executeSql('UPDATE goals SET saved_cents = ? WHERE id = ?', [goal.saved_cents - out, id], undefined, () => true);
+    });
+    const target = listWallets().find(w => w.currency === goal.currency);
+    useTransactionStore.getState().addTransaction({
+      type: 'income',
+      amount: out,
+      currency: goal.currency,
+      rate: useRateStore.getState().lastRate || 1,
+      category_id: ensureSavingsCategoryId(),
+      note: `From goal: ${goal.name}`,
+      payment_method: target?.method ?? 'cash',
+      wallet_id: target?.id,
+      timestamp: Date.now(),
+    });
+    get().fetchGoals();
+    return out;
   },
 }));

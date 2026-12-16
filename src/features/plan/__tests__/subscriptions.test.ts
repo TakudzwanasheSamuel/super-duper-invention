@@ -31,3 +31,35 @@ describe('validateSubscription', () => {
     expect(validateSubscription('DStv', 100, 5)).toBeNull();
   });
 });
+
+describe('recurringStatus', () => {
+  const { recurringStatus, statusLabel, autoLogDue, billingDateThisMonth } = jest.requireActual('../subscriptions');
+  const now = new Date(2026, 11, 16, 15);
+  it.each([
+    [{ billing_day: 20 }, { kind: 'upcoming', days: 4 }, 'Due in 4 days'],
+    [{ billing_day: 17 }, { kind: 'upcoming', days: 1 }, 'Due tomorrow'],
+    [{ billing_day: 16 }, { kind: 'due' }, 'Due today'],
+    [{ billing_day: 13 }, { kind: 'overdue', days: 3 }, 'Overdue by 3 days'],
+    [{ billing_day: 13, last_paid_month: '2026-12' }, { kind: 'paid', nextInDays: 28 }, 'Paid ✓'],
+    [{ billing_day: 13, last_paid_month: '2026-11' }, { kind: 'overdue', days: 3 }, 'Overdue by 3 days'],
+  ])('%j', (item, status, label) => {
+    expect(recurringStatus(item, now)).toEqual(status);
+    expect(statusLabel(status, false)).toBe(label);
+  });
+
+  it('words income differently', () => {
+    expect(statusLabel({ kind: 'paid', nextInDays: 1 }, true)).toBe('Received ✓');
+    expect(statusLabel({ kind: 'overdue', days: 1 }, true)).toBe('Expected 1 day ago');
+  });
+
+  it('clamps the billing date and finds auto-log items', () => {
+    expect(billingDateThisMonth(31, new Date(2027, 1, 3)).getDate()).toBe(28);
+    const items = [
+      { id: 1, auto_log: 1, billing_day: 10 },
+      { id: 2, auto_log: 1, billing_day: 20 },
+      { id: 3, auto_log: 0, billing_day: 10 },
+      { id: 4, auto_log: 1, billing_day: 10, last_paid_month: '2026-12' },
+    ];
+    expect(autoLogDue(items, now).map((i: { id: number }) => i.id)).toEqual([1]);
+  });
+});

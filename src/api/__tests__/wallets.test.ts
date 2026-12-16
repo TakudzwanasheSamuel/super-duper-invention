@@ -1,6 +1,5 @@
-import { initDB } from '@/api/db';
+import { initDB, migrateToVersionForTests } from '@/api/db';
 import { all, run } from '@/api/sql';
-import { openLegacyDatabase } from '@/api/sqliteCompat';
 import {
   convertForTransfer,
   createTransfer,
@@ -16,7 +15,6 @@ import {
   walletBalance,
 } from '@/api/wallets';
 
-const db = openLegacyDatabase('dark-luxury.db');
 const addTx = (type: string, amount: number, currency: string, method: string, walletId: number | null = null) =>
   run(
     'INSERT INTO transactions (type, amount, currency, rate, payment_method, timestamp, wallet_id, note) VALUES (?, ?, ?, 1, ?, ?, ?, ?)',
@@ -25,22 +23,13 @@ const addTx = (type: string, amount: number, currency: string, method: string, w
 
 describe('v6 wallet migration', () => {
   it('creates wallets from history and assigns every transaction', () => {
-    db.transaction(tx => {
-      tx.executeSql('CREATE TABLE users (id INTEGER PRIMARY KEY NOT NULL, userName TEXT NOT NULL, primaryCurrency TEXT NOT NULL)');
-      tx.executeSql("INSERT INTO users (userName, primaryCurrency) VALUES ('Taku', 'ZiG')");
-      tx.executeSql('CREATE TABLE categories (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, icon_name TEXT, type TEXT NOT NULL)');
-      tx.executeSql(
-        `CREATE TABLE transactions (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, amount INTEGER NOT NULL,
-          currency TEXT NOT NULL, rate REAL, category_id INTEGER, note TEXT,
-          payment_method TEXT CHECK(payment_method IN ('cash','card','ecocash','innbucks','omari','bank')), timestamp INTEGER NOT NULL)`,
-      );
-      tx.executeSql(
-        `INSERT INTO transactions (type, amount, currency, payment_method, timestamp) VALUES
-          ('income', 10000, 'USD', 'ecocash', 1), ('expense', 2500, 'USD', 'ecocash', 2),
-          ('expense', 900, 'ZiG', 'ecocash', 3), ('expense', 100, 'USD', NULL, 4)`,
-      );
-      tx.executeSql('PRAGMA user_version = 5;');
-    });
+    migrateToVersionForTests(5);
+    run("INSERT INTO users (userName, primaryCurrency) VALUES ('Taku', 'ZiG')");
+    run(
+      `INSERT INTO transactions (type, amount, currency, payment_method, timestamp) VALUES
+        ('income', 10000, 'USD', 'ecocash', 1), ('expense', 2500, 'USD', 'ecocash', 2),
+        ('expense', 900, 'ZiG', 'ecocash', 3), ('expense', 100, 'USD', NULL, 4)`,
+    );
     initDB();
 
     const wallets = listWallets();

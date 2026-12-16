@@ -54,6 +54,13 @@ export interface SubscriptionRow {
   currency: 'USD' | 'ZiG';
   billing_day: number;
   category_id: number | null;
+  /** 'expense' = a bill; 'income' = e.g. salary. */
+  type?: 'income' | 'expense';
+  wallet_id?: number | null;
+  /** YYYY-MM of the last month it was marked paid / received. */
+  last_paid_month?: string | null;
+  /** 1 = log automatically on the billing day. */
+  auto_log?: number;
 }
 
 export interface CategoryBudgetRow {
@@ -312,6 +319,15 @@ const MIGRATIONS: readonly ((tx: any) => void)[] = [
     tx.executeSql('CREATE INDEX IF NOT EXISTS idx_transfers_timestamp ON transfers(timestamp);');
     BACKFILL_WALLETS_SQL.forEach(sql => tx.executeSql(sql));
   },
+
+  // v7 — recurring items can be income (salary) or bills, be marked paid,
+  // come from a wallet and log themselves automatically.
+  (tx) => {
+    tx.executeSql("ALTER TABLE subscriptions ADD COLUMN type TEXT NOT NULL DEFAULT 'expense' CHECK(type IN ('income', 'expense'));");
+    tx.executeSql('ALTER TABLE subscriptions ADD COLUMN wallet_id INTEGER REFERENCES wallets(id);');
+    tx.executeSql('ALTER TABLE subscriptions ADD COLUMN last_paid_month TEXT;');
+    tx.executeSql('ALTER TABLE subscriptions ADD COLUMN auto_log INTEGER NOT NULL DEFAULT 0;');
+  },
 ];
 
 /**
@@ -341,6 +357,17 @@ export const BACKFILL_WALLETS_SQL: readonly string[] = [
 function WALLET_LABEL_SQL(col: string) {
   return `CASE ${col} WHEN 'cash' THEN 'Cash' WHEN 'card' THEN 'Card' WHEN 'ecocash' THEN 'EcoCash'
     WHEN 'innbucks' THEN 'InnBucks' WHEN 'omari' THEN 'O''mari' ELSE 'Bank' END`;
+}
+
+/**
+ * Test helper: build a database exactly as an older app version left it,
+ * by running only the first `version` migrations.
+ */
+export function migrateToVersionForTests(version: number) {
+  db.transaction((tx: any) => {
+    for (let i = 0; i < version; i++) MIGRATIONS[i](tx);
+    tx.executeSql(`PRAGMA user_version = ${version};`);
+  });
 }
 
 /** Schema version the app expects after migrations (exported for tests). */

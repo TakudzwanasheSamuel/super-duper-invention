@@ -1,4 +1,4 @@
-import { initDB, SCHEMA_VERSION } from '@/api/db';
+import { initDB, migrateToVersionForTests, SCHEMA_VERSION } from '@/api/db';
 import { openLegacyDatabase, isReadStatement } from '@/api/sqliteCompat';
 import { getPref, setPref } from '@/api/prefs';
 import { expenseByDay, expenseByMonth, searchTransactions } from '@/api/queries';
@@ -69,24 +69,14 @@ describe('prefs', () => {
 
 describe('v4 payment-method migration', () => {
   it('keeps existing rows when upgrading from v3 and accepts mobile money', () => {
-    // Build a v3 database by hand: old CHECK constraint with only card/cash.
-    db.transaction(tx => {
-      tx.executeSql('CREATE TABLE users (id INTEGER PRIMARY KEY NOT NULL, userName TEXT NOT NULL, primaryCurrency TEXT NOT NULL)');
-      tx.executeSql(
-        `CREATE TABLE categories (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, icon_name TEXT, type TEXT NOT NULL)`,
-      );
-      tx.executeSql(
-        `CREATE TABLE transactions (
-          id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, amount INTEGER NOT NULL,
-          currency TEXT NOT NULL, rate REAL, category_id INTEGER, note TEXT,
-          payment_method TEXT CHECK(payment_method IN ('card', 'cash')), timestamp INTEGER NOT NULL)`,
-      );
+    // A real v3 database: transactions still have the old card/cash CHECK.
+    migrateToVersionForTests(3);
+    db.transaction(tx =>
       tx.executeSql(
         `INSERT INTO transactions (type, amount, currency, rate, category_id, note, payment_method, timestamp)
          VALUES ('expense', 1234, 'USD', 1, NULL, 'bread', 'cash', 10), ('income', 50000, 'ZiG', 26, NULL, '', 'card', 20)`,
-      );
-      tx.executeSql('PRAGMA user_version = 3;');
-    });
+      ),
+    );
 
     initDB();
 
@@ -180,5 +170,18 @@ describe('insight queries', () => {
     expect(searchTransactions({ limit: 2 }).map((t: any) => t.note)).toEqual(['Salary', '50% off sale']);
     expect(searchTransactions({ limit: 2, offset: 2 }).map((t: any) => t.note)).toEqual(['Bread', 'Kombi fare']);
     expect(searchTransactions({ from: new Date(2026, 11, 2).getTime(), to: new Date(2026, 11, 5).getTime() })).toHaveLength(1);
+  });
+});
+
+describe('v7 recurring migration', () => {
+  it('keeps existing subscriptions as bills', () => {
+    migrateToVersionForTests(6);
+    db.transaction(tx =>
+      tx.executeSql("INSERT INTO subscriptions (service_name, amount, currency, billing_day) VALUES ('Netflix', 999, 'USD', 3)"),
+    );
+    initDB();
+    expect(query('SELECT service_name, type, auto_log, last_paid_month, wallet_id FROM subscriptions')).toEqual([
+      { service_name: 'Netflix', type: 'expense', auto_log: 0, last_paid_month: null, wallet_id: null },
+    ]);
   });
 });

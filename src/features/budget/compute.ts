@@ -102,3 +102,24 @@ export function goalProgress(savedCents: number, targetCents: number) {
   const ratio = targetCents > 0 ? Math.min(1, savedCents / targetCents) : 0;
   return { ratio, remaining: Math.max(0, targetCents - savedCents), done: savedCents >= targetCents };
 }
+
+export type GoalPlan =
+  | { kind: 'done' }
+  | { kind: 'open' }
+  | { kind: 'late'; remaining: number }
+  | { kind: 'plan'; perWeek: number; weeksLeft: number; remaining: number };
+
+/** How much to put aside each week to hit a goal by its deadline. */
+export function goalPlan(savedCents: number, targetCents: number, deadline: number | null | undefined, now = Date.now()): GoalPlan {
+  const remaining = Math.max(0, targetCents - savedCents);
+  if (remaining === 0) return { kind: 'done' };
+  if (!deadline) return { kind: 'open' };
+  if (deadline <= now) return { kind: 'late', remaining };
+  const weeksLeft = Math.max(1, Math.ceil((deadline - now) / (7 * 864e5)));
+  return { kind: 'plan', perWeek: Math.ceil(remaining / weeksLeft), weeksLeft, remaining };
+}
+
+/** Last moment of the month `months` from now (a natural "by June" deadline). */
+export function endOfMonthIn(months: number, now: Date = new Date()): number {
+  return new Date(now.getFullYear(), now.getMonth() + months + 1, 0, 23, 59, 59).getTime();
+}

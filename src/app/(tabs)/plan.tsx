@@ -21,7 +21,7 @@ export default function PlanScreen() {
         <SpendSplitVisual />
       </Card>
 
-      <SectionHeader title="Subscriptions" />
+      <SectionHeader title="Bills & income" />
       <Card>
         <SubscriptionManager />
       </Card>

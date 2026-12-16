@@ -50,11 +50,16 @@ export type CategoryCurrencyTotal = { category_id: number | null; currency: Curr
 
 /** Expense totals (cents) by category and currency within [from, to). */
 export function expenseByCategory(from: number, to: number): CategoryCurrencyTotal[] {
+  return totalsByCategory('expense', from, to);
+}
+
+/** Totals (cents) of one type by category and currency within [from, to). */
+export function totalsByCategory(type: 'income' | 'expense', from: number, to: number): CategoryCurrencyTotal[] {
   return all<CategoryCurrencyTotal>(
     `SELECT category_id, currency, SUM(amount) AS total FROM transactions
-     WHERE type = 'expense' AND timestamp >= ? AND timestamp < ?
+     WHERE type = ? AND timestamp >= ? AND timestamp < ?
      GROUP BY category_id, currency`,
-    [from, to],
+    [type, from, to],
   );
 }
 
