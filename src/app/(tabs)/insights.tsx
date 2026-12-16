@@ -5,6 +5,7 @@ import { makeStyles, useTheme } from '@/theme';
 import { AmountText, AppText, Card, EmptyState, IconButton, Screen, SectionHeader } from '@/components/ui';
 import { DonutChart } from '@/components/charts/DonutChart';
 import { BarChart } from '@/components/charts/BarChart';
+import { CashFlowChart } from '@/components/charts/CashFlowChart';
 import { CalendarHeatmap } from '@/components/charts/CalendarHeatmap';
 import { TransactionsBrowser } from '@/components/insights/TransactionsBrowser';
 import { useInsights } from '@/features/insights/useInsights';
@@ -73,6 +74,12 @@ export default function InsightsScreen({ now = new Date() }: { now?: Date }) {
                 : `${Math.abs(ins.change.pct)}% ${ins.change.direction === 'down' ? 'less' : 'more'} than ${prevLabel}`}
             </AppText>
           </View>
+        ) : null}
+        {ins.income > 0 ? (
+          <AppText variant="caption" tone="muted" testID="insights-kept">
+            In {money(ins.income)} ·{' '}
+            {ins.keptRate! >= 0 ? `kept ${Math.round(ins.keptRate! * 100)}%` : `spent ${money(ins.current - ins.income)} more than came in`}
+          </AppText>
         ) : null}
         {ins.current > 0 ? (
           <AppText variant="caption" tone="faint">
@@ -143,14 +150,14 @@ export default function InsightsScreen({ now = new Date() }: { now?: Date }) {
         )}
       </Card>
 
-      {/* Trend */}
-      <SectionHeader title="Last 6 months" />
+      {/* Cash flow */}
+      <SectionHeader title="Cash flow · 6 months" />
       <Card>
-        <BarChart
+        <CashFlowChart
           testID="trend"
-          data={ins.trend.map(m => ({ key: m.month, label: m.label, value: m.cents }))}
-          highlightKey={month}
-          formatValue={money}
+          data={ins.trend.map((m, i) => ({ key: m.month, label: m.label, spend: m.cents, income: ins.incomeTrend[i].cents }))}
+          selectedKey={month}
+          format={money}
           onSelect={k => k !== month && (setMonth(k), setSelected(null))}
         />
       </Card>

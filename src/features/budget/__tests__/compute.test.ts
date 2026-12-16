@@ -109,3 +109,15 @@ describe('goalProgress', () => {
     expect(goalProgress(12000, 10000)).toEqual({ ratio: 1, remaining: 0, done: true });
   });
 });
+
+describe('budgetAlert', () => {
+  const { budgetAlert } = jest.requireActual('../compute');
+  it.each([
+    [7000, 500, 10000, null],
+    [7000, 1500, 10000, { level: 'warn', ratio: 0.85, remaining: 1500 }],
+    [8500, 2000, 10000, { level: 'over', ratio: 1.05, remaining: -500 }],
+    [7000, 4000, 10000, { level: 'over', ratio: 1.1, remaining: -1000 }],
+    [10500, 100, 10000, null],
+    [100, 100, 0, null],
+  ])('%p + %p of %p', (before, added, limit, out) => expect(budgetAlert(before, added, limit)).toEqual(out));
+});

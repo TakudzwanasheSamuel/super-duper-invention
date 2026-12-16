@@ -42,8 +42,10 @@ import { useTransactionStore } from '@/store/useTransactionStore';
 import { useRateStore } from '@/store/useRateStore';
 import { useUserStore } from '@/store/useUserStore';
 import { useWalletStore } from '@/store/useWalletStore';
-import { convertAmountCents, formatCurrency } from '@/utils/finance';
+import { convertAmountCents, formatCurrency, isNonSpendCategoryName } from '@/utils/finance';
 import { frequentTransactions, Suggestion } from '@/api/queries';
+import { useBudgetStore } from '@/store/useBudgetStore';
+import { budgetAlert, BudgetAlert, monthInfo, toPrimaryCents } from '@/features/budget/compute';
 import { MONTHS_SHORT, WEEKDAYS_SHORT } from '@/utils/dates';
 
 const TYPE_SEGMENTS = [
@@ -152,16 +154,43 @@ export function QuickAddSheet({ onClose }: { onClose: () => void }) {
       { ...draft, walletId: chosen?.id ?? null, method: chosen?.method ?? draft.method },
       { categories, storedRate: rate },
     );
+    // Check budgets *before* saving, so we know which threshold this entry crosses.
+    const alert = (() => {
+      const m = monthInfo();
+      if (row.type !== 'expense' || row.timestamp < m.start || row.timestamp >= m.end) return null;
+      const cat = categories.find(c => c.id === row.category_id);
+      if (isNonSpendCategoryName(cat?.name)) return null;
+      const b = useBudgetStore.getState();
+      const added = convertAmountCents(row.amount, row.currency, primary, rate);
+      const catLimit = row.category_id != null ? b.categoryBudgets[row.category_id] : undefined;
+      const found: { name: string; a: BudgetAlert }[] = [];
+      if (catLimit && cat) {
+        const a = budgetAlert(b.spentByCategory[String(cat.id)] ?? 0, added, toPrimaryCents(catLimit, primary, rate));
+        if (a) found.push({ name: cat.name, a });
+      }
+      if (b.monthly) {
+        const a = budgetAlert(b.monthSpent, added, toPrimaryCents(b.monthly, primary, rate));
+        if (a) found.push({ name: 'Monthly budget', a });
+      }
+      return found.sort((x, y) => (x.a.level === y.a.level ? 0 : x.a.level === 'over' ? -1 : 1))[0] ?? null;
+    })();
+
     const id = addTransaction(row);
     const savedWallet = id != null ? useTransactionStore.getState().transactions.find(t => t.id === id)?.wallet_id : null;
     memory.current = rememberDraft(draft, row.category_id, memory.current, savedWallet ?? null);
 
     const catName = categories.find(c => c.id === row.category_id)?.name;
     const amountLabel = formatCurrency(row.amount / 100, row.currency);
+    const base = `${draft.type === 'income' ? 'Added' : 'Logged'} ${amountLabel}${catName ? ` · ${catName}` : ''}${
+      days === 1 ? ' · yesterday' : days > 1 ? ` · ${dayLabel}` : ''
+    }`;
     toast.show({
-      message: `${draft.type === 'income' ? 'Added' : 'Logged'} ${amountLabel}${catName ? ` · ${catName}` : ''}${
-        days === 1 ? ' · yesterday' : days > 1 ? ` · ${dayLabel}` : ''
-      }`,
+      message: alert
+        ? alert.a.level === 'over'
+          ? `${base}. ${alert.name} is over by ${formatCurrency(-alert.a.remaining / 100, primary)}`
+          : `${base}. ${alert.name} at ${Math.round(alert.a.ratio * 100)}%, ${formatCurrency(alert.a.remaining / 100, primary)} left`
+        : base,
+      tone: alert?.a.level === 'over' ? 'danger' : alert ? 'info' : 'success',
       action: id != null ? { label: 'Undo', onPress: () => deleteTransaction(id) } : undefined,
     });
     onClose();

@@ -123,3 +123,19 @@ export function goalPlan(savedCents: number, targetCents: number, deadline: numb
 export function endOfMonthIn(months: number, now: Date = new Date()): number {
   return new Date(now.getFullYear(), now.getMonth() + months + 1, 0, 23, 59, 59).getTime();
 }
+
+export type BudgetAlert = { level: 'warn' | 'over'; ratio: number; remaining: number };
+
+/**
+ * Did adding `addedCents` push spending across 80% or 100% of the limit?
+ * Returns the alert for the highest threshold crossed, or null.
+ */
+export function budgetAlert(spentBefore: number, addedCents: number, limitCents: number): BudgetAlert | null {
+  if (limitCents <= 0 || addedCents <= 0) return null;
+  const before = spentBefore / limitCents;
+  const after = (spentBefore + addedCents) / limitCents;
+  const remaining = limitCents - spentBefore - addedCents;
+  if (before <= 1 && after > 1) return { level: 'over', ratio: after, remaining };
+  if (before < 0.8 && after >= 0.8) return { level: 'warn', ratio: after, remaining };
+  return null;
+}

@@ -61,6 +61,19 @@ describe('CategoryManager', () => {
 });
 
 describe('SubscriptionManager', () => {
+  it('treats a bill added after its day as already paid this month', () => {
+    jest.setSystemTime(new Date(2026, 11, 16, 12));
+    renderWithProviders(<SubscriptionManager />);
+    fireEvent.press(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.changeText(screen.getByLabelText('Service'), 'Netflix');
+    fireEvent.changeText(screen.getByLabelText('Amount'), '9.99');
+    fireEvent.changeText(screen.getByLabelText('Day of month'), '3');
+    fireEvent.press(screen.getByRole('button', { name: 'Add bill' }));
+    const [sub] = useSubscriptionStore.getState().subscriptions;
+    expect(sub.last_paid_month).toBe('2026-12');
+    expect(screen.getByTestId(`sub-status-${sub.id}`)).toHaveTextContent(/^Paid ✓/);
+  });
+
   it('adds a bill, schedules its reminder, marks it paid with undo, and removes it', async () => {
     renderWithProviders(<SubscriptionManager />);
     fireEvent.press(screen.getByRole('button', { name: 'Add' }));
@@ -78,7 +91,11 @@ describe('SubscriptionManager', () => {
     await act(async () => {});
     const Notifications = jest.requireMock('expo-notifications');
     expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledWith(
-      expect.objectContaining({ content: expect.objectContaining({ title: 'Bill due today' }), trigger: expect.objectContaining({ hour: 9, repeats: true }) }),
+      expect.objectContaining({
+        identifier: `bill-${sub.id}`,
+        content: expect.objectContaining({ title: 'Bill due today' }),
+        trigger: expect.objectContaining({ type: 'monthly', hour: 9, minute: 0 }),
+      }),
     );
 
     expect(screen.getByTestId(`sub-status-${sub.id}`)).toHaveTextContent(/^Due today/);
@@ -95,6 +112,7 @@ describe('SubscriptionManager', () => {
   });
 
   it('adds salary into a wallet, totals income separately and can auto-log', () => {
+    jest.setSystemTime(new Date(2026, 11, 25, 12));
     const { resolveWalletId } = jest.requireActual('@/api/wallets');
     const { useWalletStore } = jest.requireActual('@/store/useWalletStore');
     const bank = resolveWalletId('bank', 'USD');
@@ -104,7 +122,7 @@ describe('SubscriptionManager', () => {
     fireEvent.press(screen.getByRole('tab', { name: 'Income' }));
     fireEvent.changeText(screen.getByLabelText('Name'), 'Salary');
     fireEvent.changeText(screen.getByLabelText('Amount'), '850');
-    fireEvent.changeText(screen.getByLabelText('Day of month'), '1');
+    fireEvent.changeText(screen.getByLabelText('Day of month'), '25');
     fireEvent.press(screen.getByTestId(`recurring-wallet-${bank}`));
     fireEvent(screen.getByTestId('new-auto-log'), 'valueChange', true);
     fireEvent.press(screen.getByRole('button', { name: 'Add income' }));

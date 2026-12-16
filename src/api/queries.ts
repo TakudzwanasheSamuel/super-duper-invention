@@ -76,13 +76,17 @@ export type MonthCategoryTotal = { month: string; category_id: number | null; cu
 
 /** Expense totals per local month (YYYY-MM), category and currency since `from`. */
 export function expenseByMonth(from: number, to: number): MonthCategoryTotal[] {
+  return totalsByMonth('expense', from, to);
+}
+
+export function totalsByMonth(type: 'income' | 'expense', from: number, to: number): MonthCategoryTotal[] {
   return all<MonthCategoryTotal>(
     `SELECT strftime('%Y-%m', timestamp / 1000, 'unixepoch', 'localtime') AS month,
             category_id, currency, SUM(amount) AS total
      FROM transactions
-     WHERE type = 'expense' AND timestamp >= ? AND timestamp < ?
+     WHERE type = ? AND timestamp >= ? AND timestamp < ?
      GROUP BY month, category_id, currency`,
-    [from, to],
+    [type, from, to],
   );
 }
 

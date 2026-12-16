@@ -1,9 +1,9 @@
 import { create } from 'zustand';
+import { ReminderRequest, replaceReminders } from '@/features/notifications/notify';
 import { run } from '@/api/sql';
 import { listWallets } from '@/api/wallets';
 import { convertAmountCents } from '@/utils/finance';
 import { autoLogDue, billingDateThisMonth, monthKeyOf } from '@/features/plan/subscriptions';
-import { Platform } from 'react-native';
 import { openLegacyDatabase } from '@/api/sqliteCompat';
 import { SubscriptionRow } from '@/api/db';
 import { useUserStore } from './useUserStore';
@@ -39,70 +39,23 @@ type Actions = {
  *   `expo-constants`, request permissions, then schedule a monthly reminder
  *   per subscription on its billing day.
  */
+/** Monthly "Bill due today" / "Payday" reminders at 09:00 on each billing day. */
+export function billReminders(subscriptions: SubscriptionRow[]): ReminderRequest[] {
+  return subscriptions.map(sub => {
+    const amount = `${sub.currency} ${(sub.amount / 100).toFixed(2)}`;
+    const income = sub.type === 'income';
+    return {
+      identifier: `bill-${sub.id}`,
+      title: income ? 'Payday' : 'Bill due today',
+      body: income ? `${sub.service_name} (${amount}) is expected today.` : `${sub.service_name} renews today (${amount}).`,
+      // Android monthly triggers need a day that exists in every month.
+      trigger: { type: 'monthly', day: Math.min(Math.max(sub.billing_day, 1), 28), hour: 9, minute: 0 },
+    };
+  });
+}
+
 async function scheduleNotificationsSafely(subscriptions: SubscriptionRow[]) {
-  let Constants: any;
-  let Notifications: any;
-  try {
-    // Lazy so Expo Go / tests never load the native module.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    Constants = require('expo-constants').default;
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    Notifications = require('expo-notifications');
-  } catch {
-    // Modules not available in this build — silently skip.
-    return;
-  }
-
-  // Expo Go drops support for remote/local push notifications in SDK 53+.
-  if (Constants?.appOwnership === 'expo') return;
-
-  try {
-    const settings = await Notifications.getPermissionsAsync();
-    let granted = settings.granted || settings.status === 'granted';
-    if (!granted) {
-      const req = await Notifications.requestPermissionsAsync();
-      granted = req.granted || req.status === 'granted';
-    }
-    if (!granted) return;
-
-    // Android 8+ requires a channel before notifications can be posted.
-    // Must match the `defaultChannel` declared in app.json's expo-notifications plugin config.
-    if (Platform.OS === 'android') {
-      await Notifications.setNotificationChannelAsync('default', {
-        name: 'Subscription reminders',
-        importance: Notifications.AndroidImportance?.DEFAULT ?? 3,
-        vibrationPattern: [0, 250, 250, 250],
-        lightColor: '#FF6B4A',
-      });
-    }
-
-    // Clear previously scheduled myBudget reminders to avoid duplicates.
-    await Notifications.cancelAllScheduledNotificationsAsync();
-
-    for (const sub of subscriptions) {
-      const day = Math.min(Math.max(sub.billing_day, 1), 28);
-      await Notifications.scheduleNotificationAsync({
-        content: {
-          title: sub.type === 'income' ? 'Payday' : 'Bill due today',
-          body:
-            sub.type === 'income'
-              ? `Payday: ${sub.service_name} (${sub.currency} ${(sub.amount / 100).toFixed(2)}) is expected today.`
-              : `${sub.service_name} renews today (${sub.currency} ${(sub.amount / 100).toFixed(2)}).`,
-          color: '#FF6B4A',
-        },
-        trigger: {
-          day,
-          hour: 9,
-          minute: 0,
-          repeats: true,
-          channelId: 'default',
-        },
-      });
-    }
-  } catch (error) {
-    // Swallow scheduling failures — UI shouldn't crash because reminders failed.
-    if (__DEV__) console.warn('Subscription notification scheduling skipped:', error);
-  }
+  await replaceReminders('bill-', billReminders(subscriptions));
 }
 
 export const useSubscriptionStore = create<State & Actions>((set, get) => ({

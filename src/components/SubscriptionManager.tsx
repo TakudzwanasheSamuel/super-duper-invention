@@ -9,7 +9,15 @@ import { useUserStore } from '@/store/useUserStore';
 import { useWalletStore } from '@/store/useWalletStore';
 import { formatCurrency } from '@/utils/finance';
 import { entryToCents } from '@/features/quick-add/amountEntry';
-import { daysUntilBilling, recurringStatus, RecurringStatus, statusLabel, validateSubscription } from '@/features/plan/subscriptions';
+import {
+  billingDateThisMonth,
+  daysUntilBilling,
+  monthKeyOf,
+  recurringStatus,
+  RecurringStatus,
+  statusLabel,
+  validateSubscription,
+} from '@/features/plan/subscriptions';
 import { PAYMENT_METHOD_INFO } from '@/constants/paymentMethods';
 import type { SubscriptionRow } from '@/api/db';
 
@@ -244,6 +252,9 @@ function AddRecurringSheet({ visible, onClose }: { visible: boolean; onClose: ()
       type,
       wallet_id: walletId != null && inCurrency.some(w => w.id === walletId) ? walletId : null,
       auto_log: auto ? 1 : 0,
+      // Added after this month's day has passed: assume it's already been paid,
+      // rather than greeting you with "Overdue".
+      last_paid_month: billingDateThisMonth(d).getDate() < new Date().getDate() ? monthKeyOf(new Date()) : null,
     });
     toast.show({ message: `${name.trim()} added` });
     setName('');

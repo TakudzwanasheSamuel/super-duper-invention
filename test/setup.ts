@@ -57,14 +57,24 @@ jest.mock('expo-local-authentication', () => ({
   authenticateAsync: jest.fn(async () => ({ success: false })),
 }));
 
-jest.mock('expo-notifications', () => ({
-  getPermissionsAsync: jest.fn(async () => ({ granted: true, status: 'granted' })),
-  requestPermissionsAsync: jest.fn(async () => ({ granted: true, status: 'granted' })),
-  setNotificationChannelAsync: jest.fn(async () => {}),
-  cancelAllScheduledNotificationsAsync: jest.fn(async () => {}),
-  scheduleNotificationAsync: jest.fn(async () => 'id'),
-  AndroidImportance: { DEFAULT: 3 },
-}));
+jest.mock('expo-notifications', () => {
+  // Tracks scheduled reminders so tests can assert what is pending.
+  const scheduled = new Map<string, unknown>();
+  return {
+    __scheduled: scheduled,
+    getPermissionsAsync: jest.fn(async () => ({ granted: true, status: 'granted' })),
+    requestPermissionsAsync: jest.fn(async () => ({ granted: true, status: 'granted' })),
+    setNotificationChannelAsync: jest.fn(async () => {}),
+    cancelAllScheduledNotificationsAsync: jest.fn(async () => scheduled.clear()),
+    getAllScheduledNotificationsAsync: jest.fn(async () => [...scheduled.keys()].map(identifier => ({ identifier }))),
+    cancelScheduledNotificationAsync: jest.fn(async (id: string) => void scheduled.delete(id)),
+    scheduleNotificationAsync: jest.fn(async (req: { identifier: string }) => {
+      scheduled.set(req.identifier, req);
+      return req.identifier;
+    }),
+    AndroidImportance: { DEFAULT: 3 },
+  };
+});
 
 // In-memory file system + share sheet + document picker for backup tests.
 jest.mock('expo-file-system', () => {
@@ -119,6 +129,7 @@ beforeAll(async () => {
 afterEach(() => {
   resetFakeSqlite();
   jest.clearAllMocks();
+  jest.requireMock('expo-notifications').__scheduled.clear();
 });
 
 // ReanimatedSwipeable's internal gesture trips this check only under the

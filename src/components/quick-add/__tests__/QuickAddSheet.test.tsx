@@ -180,3 +180,25 @@ describe('QuickAddSheet dates and repeats', () => {
     expect(useTransactionStore.getState().transactions.filter(t => t.note === 'Kombi')).toHaveLength(3);
   });
 });
+
+describe('QuickAddSheet budget alerts', () => {
+  const { useBudgetStore } = jest.requireActual('@/store/useBudgetStore');
+  it('warns when an entry crosses 80% of a category budget', () => {
+    useBudgetStore.getState().load();
+    useBudgetStore.getState().setCategoryBudget(categoryId('Transport'), { cents: 1000, currency: 'USD' });
+    renderWithProviders(<QuickAddSheet onClose={jest.fn()} />);
+    fireEvent.press(screen.getByTestId(`category-${categoryId('Transport')}`));
+    press('9');
+    fireEvent.press(screen.getByTestId('save-transaction'));
+    expect(screen.getByText('Logged $9.00 · Transport. Transport at 90%, $1.00 left')).toBeTruthy();
+  });
+
+  it('flags going over the monthly budget', () => {
+    useBudgetStore.getState().load();
+    useBudgetStore.getState().setMonthly({ cents: 500, currency: 'USD' });
+    renderWithProviders(<QuickAddSheet onClose={jest.fn()} />);
+    press('8');
+    fireEvent.press(screen.getByTestId('save-transaction'));
+    expect(screen.getByText(/Monthly budget is over by \$3\.00$/)).toBeTruthy();
+  });
+});

@@ -54,6 +54,14 @@ describe('InsightsScreen', () => {
     expect(screen.getByText('Pick n Pay')).toBeTruthy();
   });
 
+  it('shows cash flow: income, what was kept and the in/out chart', () => {
+    renderWithProviders(<InsightsScreen now={NOW} />);
+    expect(screen.getByTestId('insights-kept')).toHaveTextContent('In $500.00 · kept 84%');
+    expect(screen.getByTestId('trend-value')).toHaveTextContent('Dec: in $500.00 · out $80.00 · kept 84%');
+    fireEvent.press(screen.getByTestId('trend-month-2026-11'));
+    expect(screen.getByTestId('trend-value')).toHaveTextContent('Nov: in $0.00 · out $100.00');
+  });
+
   it('navigates months but not into the future', () => {
     renderWithProviders(<InsightsScreen now={NOW} />);
     fireEvent.press(screen.getByRole('button', { name: 'Next month' }));
@@ -66,7 +74,7 @@ describe('InsightsScreen', () => {
 
   it('jumps months from the trend chart', () => {
     renderWithProviders(<InsightsScreen now={NOW} />);
-    fireEvent.press(screen.getByTestId('trend-bar-2026-11'));
+    fireEvent.press(screen.getByTestId('trend-month-2026-11'));
     expect(screen.getByTestId('insights-month')).toHaveTextContent('November 2026');
   });
 
