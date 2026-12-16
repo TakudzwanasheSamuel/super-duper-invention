@@ -1,24 +1,31 @@
 # myBudget - Personal Finance & Budget Tracker
 
-myBudget is a comprehensive personal finance application designed to help you manage your money effectively. Track your spending, manage subscriptions, set savings goals, and gain insights into your financial habits with a clean, intuitive interface.
+myBudget is an offline-first money app built for life in Zimbabwe: USD and ZiG side by side, EcoCash, InnBucks, O'mari, cash and bank wallets, kombi fares and mukando. Everything stays on your phone.
 
 ## ✨ Features
 
-*   **Dashboard:** Get a quick overview of your finances, including your current budget, recent transactions, and savings progress.
-*   **Budget Tracking:** Set monthly budgets and track your spending by category.
-*   **Transaction Logging:** Easily add, edit, and categorize your daily expenses.
-*   **Subscription Management:** Keep track of your recurring subscriptions and get reminders for upcoming payments.
-*   **Savings Goals:** Create and monitor your savings goals to stay motivated.
-*   **Grocery List:** A dedicated module to manage your grocery shopping list.
-*   **Financial Insights:** Visualize your spending patterns with insightful charts and graphs, including:
-    *   Monthly Spending Trends
-    *   Category Breakdowns
-    *   Daily Spending Heatmaps
-*   **Dual Themes:** Choose between two modes:
-    *   **Hachi Mode:** A personalized, branded theme.
-    *   **Standard Mode:** A clean, light-themed alternative.
-*   **Security:** Secure your app with PIN lock and biometric authentication.
-*   **Home Screen Widgets:** Access key features like "Quick Add" directly from your home screen.
+**Every day**
+*   **Quick Add** — log a spend in a couple of taps: numpad, USD/ZiG toggle with live conversion, wallet chips, backdating, one-tap repeats of recent spends, and a category picked from your note ("kombi" → Transport) using your own history first.
+*   **Home** — real balance across wallets, safe-to-spend today, budget peek, logging streak, and an activity feed with swipe-to-delete and Undo.
+*   **Wallets & transfers** — starting balances, fixing a wallet to what's really in it, and moving money between wallets with cash-out fees and the 2% IMTT worked out for you.
+
+**Planning (Plan tab)**
+*   **Monthly and category budgets** with warnings as you approach or pass them.
+*   **Savings goals** with deadlines ("$12/week to make March"), top-ups and withdrawals.
+*   **Lent & borrowed (IOUs)** — who owes who, partial repayments, due-date reminders, and **Split a bill**: your share is spending, everyone else's becomes an IOU.
+*   **Mukando** — rotating savings groups: your rounds, missed rounds, and the day the pot comes to you, with reminders.
+*   **Bills & income** — salary and bills that can log themselves on their day, with mark-paid and reminders.
+*   **Grocery list with a price tracker** — tick off your usual shop, log the basket from a wallet, and see price changes, the cheapest shop and how much your basket has gone up.
+
+**Understanding (Insights tab)**
+*   Month-by-month spending, category donut, 6-month cash flow (in vs out), weekly rhythm, spending calendar and a searchable transaction browser.
+*   **Monthly Wrapped** — a tap-through story of your month with a shareable summary.
+
+**Peace of mind**
+*   PIN lock with biometrics, hide-amounts privacy mode, dark ("Msasa Dusk") and light ("Daylight") themes.
+*   Daily log reminder, bill, IOU and mukando reminders.
+*   Backup and restore (JSON) and CSV export.
+*   Android home-screen widgets: balance, today's spend, daily allowance and a quick-add button.
 
 ## 🛠️ Tech Stack
 
@@ -26,7 +33,7 @@ myBudget is a comprehensive personal finance application designed to help you ma
 *   **State Management:** [Zustand](https://github.com/pmndrs/zustand)
 *   **Database:** [SQLite](https://www.sqlite.org/index.html) via `expo-sqlite` for local data persistence.
 *   **Navigation:** [Expo Router](https://docs.expo.dev/router/introduction/) (file-based routing).
-*   **Styling:** StyleSheet with a custom Dark Luxury Utility theme.
+*   **Styling:** StyleSheet with a token-based theme (`src/theme`), Reanimated 4 for motion.
 
 ## 🚀 Getting Started
 
@@ -46,8 +53,8 @@ myBudget is a comprehensive personal finance application designed to help you ma
 Some integrations are unsupported in Expo Go and only work in a dev build / EAS
 build:
 
-*   **Subscription reminders** — `expo-notifications` is gated behind a runtime
-    check; in Expo Go scheduling is silently skipped.
+*   **Reminders** (daily nudge, bills, IOUs, mukando) — `expo-notifications` is
+    gated behind a runtime check; in Expo Go scheduling is silently skipped.
 *   **Home-screen widgets** — `react-native-android-widget` requires a native
     build.
 
@@ -79,13 +86,14 @@ The project follows a standard React Native (Expo) structure:
 .
 ├── src/
 │   ├── app/            # Main application screens and routing (using Expo Router)
-│   ├── api/            # Database connection and schemas
-│   ├── assets/         # Images, fonts, and other static assets
-│   ├── components/     # Reusable UI components
-│   ├── constants/      # Theme colors and other constant values
-│   ├── hooks/          # Custom React hooks
-│   ├── store/          # Zustand stores for global state management
-│   └── ...
+│   ├── api/            # SQLite schema + migrations and data access (wallets, IOUs, mukando, prices...)
+│   ├── components/     # UI primitives (components/ui) and feature components
+│   ├── constants/      # Payment methods and other constants
+│   ├── features/       # Pure logic: budgets, insights, quick add, backup, split, wrapped...
+│   ├── store/          # Zustand stores and derived-data sync
+│   ├── theme/          # Palette, tokens and ThemeProvider
+│   └── widgets/        # Android home-screen widgets
+├── test/               # Jest setup, in-memory SQLite and render helpers
 ├── README.md           # You are here!
 └── package.json        # Project dependencies and scripts
 ```
