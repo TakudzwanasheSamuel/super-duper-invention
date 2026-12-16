@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { initDB } from '@/api/db';
 import { openLegacyDatabase } from '@/api/sqliteCompat';
-import { parseThemeMode, THEME_PREF_KEY, useUserStore } from '@/store/useUserStore';
+import { HIDE_AMOUNTS_PREF_KEY, parseThemeMode, THEME_PREF_KEY, useUserStore } from '@/store/useUserStore';
 import { useCategoryStore } from '@/store/useCategoryStore';
 import { useTransactionStore } from '@/store/useTransactionStore';
 import { useRateStore } from '@/store/useRateStore';
@@ -38,6 +38,7 @@ export function useAppBootstrap() {
   useEffect(() => {
     initDB();
     useUserStore.getState().hydrateThemeMode(parseThemeMode(getPref(THEME_PREF_KEY)));
+    useUserStore.getState().hydrateHideAmounts(getPref(HIDE_AMOUNTS_PREF_KEY) === '1');
 
     SecureStore.getItemAsync(PIN_KEY).then(stored => {
       setHasPin(!!stored);

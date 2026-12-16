@@ -89,9 +89,11 @@ export function QuickAddSheet({ onClose }: { onClose: () => void }) {
 
   const pan = Gesture.Pan()
     .onChange(e => {
+      'worklet';
       drag.value = Math.max(0, drag.value + e.changeY);
     })
     .onEnd(e => {
+      'worklet';
       if (drag.value > 140 || e.velocityY > 900) {
         runOnJS(onClose)();
       } else {

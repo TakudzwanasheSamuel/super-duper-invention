@@ -1,5 +1,6 @@
 import type { CategoryCurrencyTotal, Currency, TypeCurrencyTotal } from '@/api/queries';
 import { convertAmountCents, isNonSpendCategoryName } from '@/utils/finance';
+import { MONTHS_LONG } from '@/utils/dates';
 
 export type Money = { cents: number; currency: Currency };
 
@@ -24,7 +25,7 @@ export function monthInfo(now: Date = new Date()): MonthInfo {
     daysInMonth,
     dayOfMonth,
     daysLeft: daysInMonth - dayOfMonth + 1,
-    label: start.toLocaleDateString('en-GB', { month: 'long' }),
+    label: MONTHS_LONG[start.getMonth()],
   };
 }
 
