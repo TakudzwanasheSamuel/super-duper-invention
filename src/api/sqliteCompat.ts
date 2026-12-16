@@ -20,13 +20,24 @@ export type LegacyTransaction<T = any> = {
   ) => void;
 };
 
+/**
+ * True for statements that return rows. `PRAGMA x` (no `=`) reads a value, so
+ * it must go through getAllSync; previously it was executed as a write, which
+ * made `PRAGMA user_version` always read back as 0 and re-ran every migration
+ * on every launch.
+ */
+export function isReadStatement(sql: string): boolean {
+  const s = sql.trim().replace(/;\s*$/, '').toUpperCase();
+  if (s.startsWith('SELECT') || s.startsWith('WITH')) return true;
+  if (s.startsWith('PRAGMA')) return !s.includes('=');
+  return /\bRETURNING\b/.test(s);
+}
+
 function createTransaction<T = any>(db: SQLiteDatabase): LegacyTransaction<T> {
   return {
     executeSql(sql, params = [], successCallback, errorCallback) {
       try {
-        const trimmed = sql.trim().toUpperCase();
-
-        if (trimmed.startsWith('SELECT')) {
+        if (isReadStatement(sql)) {
           const rowsArray = db.getAllSync<T>(sql, params);
           successCallback?.(this, { rows: { _array: rowsArray } });
         } else {

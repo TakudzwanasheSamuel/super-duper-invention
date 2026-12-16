@@ -175,7 +175,17 @@ const MIGRATIONS: ReadonlyArray<(tx: any) => void> = [
       'CREATE INDEX IF NOT EXISTS idx_transactions_category ON transactions(category_id);'
     );
   },
+
+  // v3 — key/value app preferences (theme, etc.)
+  (tx) => {
+    tx.executeSql(
+      'CREATE TABLE IF NOT EXISTS app_prefs (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);'
+    );
+  },
 ];
+
+/** Schema version the app expects after migrations (exported for tests). */
+export const SCHEMA_VERSION = MIGRATIONS.length;
 
 /**
  * Reads PRAGMA user_version, runs any pending migrations, and bumps the
