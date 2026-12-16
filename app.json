@@ -132,7 +132,8 @@
       "expo-local-authentication",
       "expo-web-browser",
       "expo-asset",
-      "@react-native-google-signin/google-signin"
+      "@react-native-google-signin/google-signin",
+      "./plugins/withReleaseSigning"
     ],
     "experiments": {
       "typedRoutes": true

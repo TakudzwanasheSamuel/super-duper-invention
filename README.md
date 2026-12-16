@@ -69,6 +69,22 @@ npx expo prebuild
 npx expo run:android
 ```
 
+### Signing (your own key)
+
+Builds are signed with your own key when it's configured (see
+`plugins/withReleaseSigning.js`), so APKs from GitHub releases update each
+other and Google sign-in recognises the app. The key and its passwords stay
+out of the repo, in `%USERPROFILE%\.gradle\gradle.properties`:
+
+```properties
+MYBUDGET_STORE_FILE=D:/keys/mybudget.jks
+MYBUDGET_STORE_PASSWORD=...
+MYBUDGET_KEY_ALIAS=mybudget
+MYBUDGET_KEY_PASSWORD=...
+```
+
+Back up the `.jks` file. If it's lost, existing installs can't be updated.
+
 ## 🧪 Testing & CI
 
 ```bash
