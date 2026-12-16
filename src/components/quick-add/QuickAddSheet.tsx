@@ -25,6 +25,7 @@ import {
 } from '@/components/ui';
 import { Numpad } from './Numpad';
 import { applyKey, entryToCents, formatEntry, NumpadKey } from '@/features/quick-add/amountEntry';
+import { guessCategory } from '@/features/quick-add/autoCategory';
 import {
   applySuggestion,
   buildTransaction,
@@ -79,6 +80,9 @@ export function QuickAddSheet({ onClose }: { onClose: () => void }) {
     rate: null,
   }));
   const [showNote, setShowNote] = useState(false);
+  // Once you pick a category yourself, the note stops changing it.
+  const handPicked = useRef(false);
+  const [autoPicked, setAutoPicked] = useState<{ name: string; word: string } | null>(null);
   // Repeated spends from the last 60 days, for one-tap "same again".
   const [suggestions] = useState<Suggestion[]>(() => frequentTransactions(Date.now() - 60 * 864e5));
 
@@ -123,13 +127,24 @@ export function QuickAddSheet({ onClose }: { onClose: () => void }) {
     bump.value = withSequence(withTiming(1.04, { duration: 60 }), withSpring(1, t.motion.spring));
   };
 
-  const setType = (type: TxType) =>
+  const setType = (type: TxType) => {
+    handPicked.current = false;
+    setAutoPicked(null);
     setDraft(d => ({
       ...d,
       type,
       categoryId:
         type === 'expense' ? memory.current.expenseCategoryId : memory.current.incomeCategoryId,
     }));
+  };
+
+  const onNote = (note: string) => {
+    if (handPicked.current) return setDraft(d => ({ ...d, note }));
+    const guess = guessCategory(note, draft.type, categories);
+    const cat = guess ? ofType.find(c => c.id === guess.categoryId) : undefined;
+    setAutoPicked(cat && guess ? { name: cat.name, word: guess.word } : null);
+    setDraft(d => ({ ...d, note, ...(cat ? { categoryId: cat.id } : null) }));
+  };
 
   const toggleCurrency = () => {
     Haptics.selectionAsync();
@@ -270,6 +285,8 @@ export function QuickAddSheet({ onClose }: { onClose: () => void }) {
                     testID={`repeat-${i}`}
                     label={`↺ ${label} · ${formatCurrency(sg.amount / 100, sg.currency)}`}
                     onPress={() => {
+                      handPicked.current = true;
+                      setAutoPicked(null);
                       setDraft(d => applySuggestion(d, sg));
                       if (sg.note) setShowNote(true);
                     }}
@@ -333,7 +350,11 @@ export function QuickAddSheet({ onClose }: { onClose: () => void }) {
               icon={c.icon_name}
               accent={accent}
               selected={c.id === selectedCategoryId}
-              onPress={() => setDraft(d => ({ ...d, categoryId: c.id }))}
+              onPress={() => {
+                handPicked.current = true;
+                setAutoPicked(null);
+                setDraft(d => ({ ...d, categoryId: c.id }));
+              }}
             />
           ))}
           {ofType.length === 0 ? (
@@ -402,11 +423,16 @@ export function QuickAddSheet({ onClose }: { onClose: () => void }) {
               testID="note-input"
               placeholder="What was it for?"
               value={draft.note}
-              onChangeText={note => setDraft(d => ({ ...d, note }))}
+              onChangeText={onNote}
               autoFocus={!draft.note}
               returnKeyType="done"
               maxLength={80}
             />
+            {autoPicked ? (
+              <AppText variant="caption" tone="faint" testID="auto-category">
+                Filed under {autoPicked.name} because of “{autoPicked.word}”. Tap a category to change it.
+              </AppText>
+            ) : null}
           </View>
         ) : null}
 

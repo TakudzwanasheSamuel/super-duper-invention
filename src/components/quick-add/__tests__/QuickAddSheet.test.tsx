@@ -30,6 +30,21 @@ afterEach(() => jest.useRealTimers());
 const categoryId = (name: string) => useCategoryStore.getState().categories.find(c => c.name === name)!.id;
 
 describe('QuickAddSheet', () => {
+  it('files the spend by what you type, until you pick a category yourself', () => {
+    renderWithProviders(<QuickAddSheet onClose={jest.fn()} />);
+    press('3');
+    fireEvent.press(screen.getByTestId('add-note'));
+    fireEvent.changeText(screen.getByTestId('note-input'), 'Econet bundle');
+    expect(screen.getByTestId(`category-${categoryId('Tech')}`).props.accessibilityState).toMatchObject({ selected: true });
+    expect(screen.getByTestId('auto-category')).toHaveTextContent(/^Filed under Tech because of “econet”\./);
+
+    fireEvent.press(screen.getByTestId(`category-${categoryId('Groceries')}`));
+    expect(screen.queryByTestId('auto-category')).toBeNull();
+    fireEvent.changeText(screen.getByTestId('note-input'), 'Kombi');
+    fireEvent.press(screen.getByTestId('save-transaction'));
+    expect(useTransactionStore.getState().transactions[0]).toMatchObject({ note: 'Kombi', category_id: categoryId('Groceries') });
+  });
+
   it('logs an expense with category, method and note, then offers Undo', () => {
     const onClose = jest.fn();
     renderWithProviders(<QuickAddSheet onClose={onClose} />);
