@@ -8,7 +8,7 @@ type Currency = 'USD' | 'ZiG';
  * isn't a real ISO code).
  *
  * Example: formatCurrency(1234.5, 'USD') -> "$1,234.50"
- *          formatCurrency(1234.5, 'ZiG') -> "Z1,234.50"
+ *          formatCurrency(1234.5, 'ZiG') -> "ZiG 1,234.50"
  */
 const NUMBER_FORMATTER = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 2,
@@ -21,7 +21,7 @@ export function formatCurrency(
   options?: { showSign?: boolean },
 ): string {
   const safe = Number.isFinite(amount) ? amount : 0;
-  const symbol = currency === 'USD' ? '$' : 'Z';
+  const symbol = currency === 'USD' ? '$' : 'ZiG ';
   const abs = Math.abs(safe);
   const body = `${symbol}${NUMBER_FORMATTER.format(abs)}`;
   if (options?.showSign) {

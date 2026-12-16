@@ -56,10 +56,11 @@ export default function BudgetSummary() {
       }
 
       spentCents += converted;
-      if (t.payment_method === 'card') {
-        cardCents += converted;
-      } else if (t.payment_method === 'cash') {
+      // "Digital" = card, mobile money and bank; everything else is cash.
+      if (t.payment_method === 'cash') {
         cashCents += converted;
+      } else {
+        cardCents += converted;
       }
     }
 
@@ -103,7 +104,7 @@ export default function BudgetSummary() {
           <Text style={styles.cardTitle}>Spending Split (This Month)</Text>
           <View style={styles.splitRow}>
             <View style={styles.splitColumn}>
-              <Text style={styles.balanceLabel}>Card</Text>
+              <Text style={styles.balanceLabel}>Digital</Text>
               <Text style={[styles.balanceValue, styles.usdValue]}>
                 {formatCurrency(monthCardSpend, primaryCurrency)}
               </Text>

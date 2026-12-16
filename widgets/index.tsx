@@ -56,4 +56,4 @@ export function getLastTransactionLabel(): string {
   return `${label}: ${formatCurrency(last.amount / 100, last.currency)}`;
 }
 
-export const WIDGET_DEEP_LINK = 'mybudget://budget';
+export const WIDGET_DEEP_LINK = 'mybudget://add';

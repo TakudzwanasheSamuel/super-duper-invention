@@ -1,67 +1,24 @@
-import { Tabs } from 'expo-router';
 import React from 'react';
-
-import { TabBarIcon } from '@/components/TabBarIcon';
-import { Colors } from '@/constants/theme';
+import { Tabs, useRouter } from 'expo-router';
+import { TabBar } from '@/components/navigation/TabBar';
+import { useTheme } from '@/theme';
 
 export default function TabLayout() {
+  const router = useRouter();
+  const { colors } = useTheme();
   return (
     <Tabs
+      tabBar={props => <TabBar {...props} onAdd={() => router.push('/add')} />}
       screenOptions={{
-        tabBarActiveTintColor: Colors.accent.gold,
-        tabBarInactiveTintColor: '#9CA3AF',
-        tabBarStyle: {
-          backgroundColor: Colors.secondary,
-          borderTopColor: '#0B1120',
-        },
         headerShown: false,
+        sceneStyle: { backgroundColor: colors.background },
+        animation: 'shift',
       }}
     >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: 'Home',
-          tabBarIcon: ({ color, focused }) => (
-            <TabBarIcon name={focused ? 'home' : 'home-outline'} color={color} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="budget"
-        options={{
-          title: 'Budget',
-          tabBarIcon: ({ color, focused }) => (
-            <TabBarIcon name={focused ? 'wallet' : 'wallet-outline'} color={color} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="insights"
-        options={{
-          title: 'Insights',
-          tabBarIcon: ({ color, focused }) => (
-            <TabBarIcon name={focused ? 'stats-chart' : 'stats-chart-outline'} color={color} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="utility"
-        options={{
-          title: 'Utility',
-          tabBarIcon: ({ color, focused }) => (
-            <TabBarIcon name={focused ? 'construct' : 'construct-outline'} color={color} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="settings"
-        options={{
-          title: 'Settings',
-          tabBarIcon: ({ color, focused }) => (
-            <TabBarIcon name={focused ? 'settings' : 'settings-outline'} color={color} />
-          ),
-        }}
-      />
+      <Tabs.Screen name="index" options={{ title: 'Home' }} />
+      <Tabs.Screen name="plan" options={{ title: 'Plan' }} />
+      <Tabs.Screen name="insights" options={{ title: 'Insights' }} />
+      <Tabs.Screen name="me" options={{ title: 'Me' }} />
     </Tabs>
   );
 }

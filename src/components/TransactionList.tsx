@@ -71,13 +71,14 @@ export default function TransactionList({ transactions, footer }: TransactionLis
         <View style={styles.emptyStateContainer}>
           <View style={styles.emptyStateBody}>
             <Text style={styles.emptyStateText}>
-              No recent transactions yet. Use Quick Add below to start.
+              No transactions yet. Tap + to log your first one.
             </Text>
           </View>
         </View>
       }
       ListFooterComponent={footer ?? null}
       contentContainerStyle={styles.listContent}
+      showsVerticalScrollIndicator={false}
     />
   );
 }
@@ -85,7 +86,7 @@ export default function TransactionList({ transactions, footer }: TransactionLis
 const styles = StyleSheet.create({
   listContent: {
     paddingTop: 8,
-    paddingBottom: 16,
+    paddingBottom: 120,
   },
   sectionTitle: {
     fontFamily: Fonts.heading,

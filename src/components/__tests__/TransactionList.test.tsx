@@ -26,7 +26,7 @@ beforeEach(() => {
 describe('TransactionList', () => {
   it('shows an empty state', () => {
     render(<TransactionList transactions={[]} />);
-    expect(screen.getByText(/No recent transactions yet/)).toBeTruthy();
+    expect(screen.getByText(/No transactions yet/)).toBeTruthy();
   });
 
   it('renders signed amounts with the category name', () => {
@@ -40,7 +40,7 @@ describe('TransactionList', () => {
     );
     expect(screen.getAllByText('Groceries').length).toBeGreaterThan(0);
     expect(screen.getByText('-$12.50')).toBeTruthy();
-    expect(screen.getByText('+Z5.00')).toBeTruthy();
+    expect(screen.getByText('+ZiG 5.00')).toBeTruthy();
     expect(screen.getByText('Gig')).toBeTruthy();
     expect(screen.getByText('Uncategorized')).toBeTruthy();
   });

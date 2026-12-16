@@ -74,3 +74,30 @@ describe('useTransactionStore', () => {
     expect(useTransactionStore.getState().getCashSpend()).toBe(7);
   });
 });
+
+describe('mobile money and undo support', () => {
+  it('returns the inserted id so callers can undo', () => {
+    const s = useTransactionStore.getState();
+    const id = s.addTransaction({ ...base, amount: 100, timestamp: 1 });
+    expect(typeof id).toBe('number');
+    s.deleteTransaction(id!);
+    expect(useTransactionStore.getState().transactions).toHaveLength(0);
+  });
+
+  it('totals spend per payment method in the primary currency', () => {
+    const s = useTransactionStore.getState();
+    useTransactionStore.setState({ currentExchangeRate: 20 });
+    s.addTransaction({ ...base, amount: 500, payment_method: 'ecocash', timestamp: 1 });
+    s.addTransaction({ ...base, amount: 2000, currency: 'ZiG', payment_method: 'innbucks', timestamp: 2 });
+    s.addTransaction({ ...base, type: 'income', amount: 9999, payment_method: 'bank', timestamp: 3 });
+
+    expect(useTransactionStore.getState().getSpendByMethod()).toEqual({
+      cash: 0,
+      card: 0,
+      ecocash: 5,
+      innbucks: 1,
+      omari: 0,
+      bank: 0,
+    });
+  });
+});
