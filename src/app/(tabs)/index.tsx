@@ -10,6 +10,7 @@ import { WalletsStrip } from '@/components/wallets/Wallets';
 import { BudgetPeek } from '@/components/home/BudgetPeek';
 import { ActivityFeed } from '@/components/home/ActivityFeed';
 import { WrappedBanner } from '@/components/home/WrappedBanner';
+import { PortalNotices } from '@/components/portal/PortalNotices';
 import { useTransactionStore } from '@/store/useTransactionStore';
 import { useBudgetStore } from '@/store/useBudgetStore';
 import { useWalletStore } from '@/store/useWalletStore';
@@ -46,6 +47,9 @@ export default function HomeScreen() {
     >
       <Animated.View entering={enter(0)}>
         <HomeHeader />
+      </Animated.View>
+      <Animated.View entering={enter(1)}>
+        <PortalNotices />
       </Animated.View>
       <Animated.View entering={enter(1)}>
         <WrappedBanner />

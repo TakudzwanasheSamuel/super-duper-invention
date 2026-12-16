@@ -32,3 +32,39 @@ describe('RemindersCard', () => {
     expect(screen.getByText('Allow notifications for myBudget in your phone settings')).toBeTruthy();
   });
 });
+
+describe('digest reminders', () => {
+  const { isOn, WEEKLY_PREF, BUDGET_PREF } = jest.requireActual('@/features/notifications/digest');
+  const { useBudgetStore } = jest.requireActual('@/store/useBudgetStore');
+
+  it('turns the weekly summary on and off', async () => {
+    renderWithProviders(<RemindersCard />);
+    await act(async () => fireEvent(screen.getByTestId('weekly-toggle'), 'valueChange', true));
+    expect(isOn(WEEKLY_PREF)).toBe(true);
+    expect(screen.getByText('Weekly summary on for Sundays at 18:00')).toBeTruthy();
+    await act(async () => jest.runOnlyPendingTimers());
+    expect(N.__scheduled.has('digest-weekly')).toBe(true);
+    await act(async () => fireEvent(screen.getByTestId('weekly-toggle'), 'valueChange', false));
+    expect(isOn(WEEKLY_PREF)).toBe(false);
+  });
+
+  it('stays off when notifications are blocked', async () => {
+    N.getPermissionsAsync.mockResolvedValueOnce({ granted: false, status: 'denied' });
+    N.requestPermissionsAsync.mockResolvedValueOnce({ granted: false, status: 'denied' });
+    renderWithProviders(<RemindersCard />);
+    await act(async () => fireEvent(screen.getByTestId('weekly-toggle'), 'valueChange', true));
+    expect(isOn(WEEKLY_PREF)).toBe(false);
+  });
+
+  it('needs a monthly budget for the budget check-in', async () => {
+    useBudgetStore.setState({ monthly: null });
+    const { unmount } = renderWithProviders(<RemindersCard />);
+    expect(screen.getByText('Set a monthly budget in Plan to use this.')).toBeTruthy();
+    expect(screen.getByTestId('budget-toggle').props.disabled).toBe(true);
+    unmount();
+    useBudgetStore.setState({ monthly: { cents: 50000, currency: 'USD' } });
+    renderWithProviders(<RemindersCard />);
+    await act(async () => fireEvent(screen.getByTestId('budget-toggle'), 'valueChange', true));
+    expect(isOn(BUDGET_PREF)).toBe(true);
+  });
+});

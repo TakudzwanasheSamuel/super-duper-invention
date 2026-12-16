@@ -11,6 +11,7 @@ import { useAutoLock } from '@/hooks/useAutoLock';
 import { useAppFonts } from '@/hooks/useAppFonts';
 import { ThemeProvider, useTheme } from '@/theme';
 import { ToastProvider } from '@/components/ui';
+import { RequiredUpdate } from '@/components/portal/RequiredUpdate';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -113,6 +114,7 @@ function AppNavigator() {
           }}
         />
       </Stack>
+      <RequiredUpdate />
     </DatabaseProvider>
   );
 }

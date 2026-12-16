@@ -72,6 +72,8 @@ jest.mock('expo-notifications', () => {
       scheduled.set(req.identifier, req);
       return req.identifier;
     }),
+    getDevicePushTokenAsync: jest.fn(async () => ({ type: 'android', data: 'fcm-token-0123456789abcdef' })),
+    setNotificationHandler: jest.fn(),
     AndroidImportance: { DEFAULT: 3 },
   };
 });
@@ -139,3 +141,8 @@ console.error = (...args: unknown[]) => {
   if (typeof args[0] === 'string' && args[0].includes('Some of the callbacks in the gesture are worklets')) return;
   realError(...args);
 };
+
+// Nothing in tests may reach the network: the portal check sees an offline phone.
+globalThis.fetch = jest.fn(async () => {
+  throw new Error('offline in tests');
+}) as unknown as typeof fetch;
