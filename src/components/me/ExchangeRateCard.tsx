@@ -4,6 +4,7 @@ import { useRateStore } from '@/store/useRateStore';
 import { useTransactionStore } from '@/store/useTransactionStore';
 import { AppText, Button, Card, TextField, useToast } from '@/components/ui';
 import { makeStyles } from '@/theme';
+import { shortDate } from '@/utils/dates';
 
 export function parseRate(input: string): number | null {
   const n = Number(input.replace(/,/g, '').trim());
@@ -53,7 +54,7 @@ export function ExchangeRateCard() {
         </View>
         {updatedAt ? (
           <AppText variant="caption" tone="faint">
-            Updated {new Date(updatedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+            Updated {shortDate(updatedAt)}
           </AppText>
         ) : null}
         <View style={styles.inputRow}>

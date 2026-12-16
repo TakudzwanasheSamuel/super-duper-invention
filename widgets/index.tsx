@@ -20,18 +20,13 @@ import { useUserStore } from '@/store/useUserStore';
 import { useTransactionStore } from '@/store/useTransactionStore';
 import { useRateStore } from '@/store/useRateStore';
 import { useCategoryStore } from '@/store/useCategoryStore';
-import {
-  computeNetBalance,
-  computeTodaySpend,
-  formatCurrency,
-} from '@/utils/finance';
+import { useBudgetStore } from '@/store/useBudgetStore';
+import { computeTodaySpend, formatCurrency } from '@/utils/finance';
 
 export function getNetBalanceText(): string {
   const { primaryCurrency } = useUserStore.getState();
-  const { transactions } = useTransactionStore.getState();
-  const { lastRate } = useRateStore.getState();
-  const balance = computeNetBalance(transactions, primaryCurrency, lastRate);
-  return formatCurrency(balance, primaryCurrency);
+  // All-time balance from SQL totals (the transaction list only holds 50 rows).
+  return formatCurrency(useBudgetStore.getState().balance / 100, primaryCurrency);
 }
 
 export function getTodaySpendText(): string {

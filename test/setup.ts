@@ -1,3 +1,4 @@
+import 'react-native-gesture-handler/jestSetup';
 import { initFakeSqlite, resetFakeSqlite } from './fakeSqlite';
 
 jest.mock('expo-sqlite', () => require('./fakeSqlite'));
@@ -30,6 +31,26 @@ jest.mock('react-native-confetti-cannon', () => {
   };
 });
 
+// Router hooks for component tests; assert on navigation via `mockRouter`.
+jest.mock('expo-router', () => {
+  const router = {
+    push: jest.fn(),
+    replace: jest.fn(),
+    back: jest.fn(),
+    canGoBack: jest.fn(() => true),
+    navigate: jest.fn(),
+  };
+  return {
+    __esModule: true,
+    mockRouter: router,
+    useRouter: () => router,
+    router,
+    useSegments: () => [],
+    useLocalSearchParams: () => ({}),
+    Link: ({ children }: { children: unknown }) => children,
+  };
+});
+
 jest.mock('expo-haptics', () => ({
   impactAsync: jest.fn(() => Promise.resolve()),
   notificationAsync: jest.fn(() => Promise.resolve()),
@@ -53,4 +74,13 @@ beforeAll(async () => {
 
 afterEach(() => {
   resetFakeSqlite();
+  jest.clearAllMocks();
 });
+
+// ReanimatedSwipeable's internal gesture trips this check only under the
+// Jest mocks (worklet transforms don't run there). Keep every other error.
+const realError = console.error;
+console.error = (...args: unknown[]) => {
+  if (typeof args[0] === 'string' && args[0].includes('Some of the callbacks in the gesture are worklets')) return;
+  realError(...args);
+};

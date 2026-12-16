@@ -3,6 +3,7 @@ import { setPref } from '@/api/prefs';
 
 export type ThemeMode = 'dark' | 'light' | 'system';
 export const THEME_PREF_KEY = 'themeMode';
+export const HIDE_AMOUNTS_PREF_KEY = 'privacy.hideAmounts';
 
 export function parseThemeMode(value: string | null | undefined): ThemeMode {
   return value === 'light' || value === 'system' ? value : 'dark';
@@ -14,6 +15,8 @@ type State = {
   isFirstLaunch: boolean;
   themeMode: ThemeMode;
   isUnlocked: boolean;
+  /** Privacy mode: mask money figures on screen. */
+  hideAmounts: boolean;
 };
 
 type Actions = {
@@ -25,6 +28,8 @@ type Actions = {
   /** Restore without writing back (used on launch). */
   hydrateThemeMode: (themeMode: ThemeMode) => void;
   setUnlocked: (isUnlocked: boolean) => void;
+  setHideAmounts: (hide: boolean) => void;
+  hydrateHideAmounts: (hide: boolean) => void;
 };
 
 export const useUserStore = create<State & Actions>((set) => ({
@@ -33,6 +38,7 @@ export const useUserStore = create<State & Actions>((set) => ({
   isFirstLaunch: true,
   themeMode: 'dark',
   isUnlocked: false,
+  hideAmounts: false,
   setUserName: (userName) => set({ userName }),
   setPrimaryCurrency: (primaryCurrency) => set({ primaryCurrency }),
   setIsFirstLaunch: (isFirstLaunch) => set({ isFirstLaunch }),
@@ -42,4 +48,9 @@ export const useUserStore = create<State & Actions>((set) => ({
   },
   hydrateThemeMode: (themeMode) => set({ themeMode }),
   setUnlocked: (isUnlocked) => set({ isUnlocked }),
+  setHideAmounts: (hideAmounts) => {
+    setPref(HIDE_AMOUNTS_PREF_KEY, hideAmounts ? '1' : '0');
+    set({ hideAmounts });
+  },
+  hydrateHideAmounts: (hideAmounts) => set({ hideAmounts }),
 }));

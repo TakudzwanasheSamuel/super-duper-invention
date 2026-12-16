@@ -1,73 +1,50 @@
-import React, { useEffect } from 'react';
-import { StyleSheet, View, Text } from 'react-native';
-import { Image } from 'expo-image';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import TransactionList from '@/components/TransactionList';
+import React, { useCallback, useState } from 'react';
+import { RefreshControl } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { Screen } from '@/components/ui';
+import { HomeHeader } from '@/components/home/HomeHeader';
+import { BalanceCard } from '@/components/home/BalanceCard';
+import { SafeToSpendCard } from '@/components/home/SafeToSpendCard';
+import { BudgetPeek } from '@/components/home/BudgetPeek';
+import { ActivityFeed } from '@/components/home/ActivityFeed';
 import { useTransactionStore } from '@/store/useTransactionStore';
-import { useCategoryStore } from '@/store/useCategoryStore';
-import BudgetSummary from '@/components/BudgetSummary';
-import { Colors, Fonts, FontSize } from '@/constants/theme';
-import { useUserStore } from '@/store/useUserStore';
+import { useBudgetStore } from '@/store/useBudgetStore';
+import { useTheme } from '@/theme';
+
+const enter = (i: number) => FadeInDown.delay(60 * i).springify().damping(18);
 
 export default function HomeScreen() {
-  const { transactions, fetchTransactions } = useTransactionStore();
-  const { fetchCategories } = useCategoryStore();
-  const { userName } = useUserStore();
+  const { colors } = useTheme();
+  const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    fetchTransactions();
-    fetchCategories();
-  }, [fetchTransactions, fetchCategories]);
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    useTransactionStore.getState().fetchTransactions();
+    useBudgetStore.getState().refresh();
+    setRefreshing(false);
+  }, []);
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.container}>
-        <View style={styles.header}>
-          <Image
-            source={require('../../../assets/images/logo.png')}
-            style={styles.logo}
-            contentFit="contain"
-          />
-          <Text style={styles.greetingText}>Hi, {userName || 'there'}</Text>
-          <Text style={styles.greetingSubText}>Here’s your financial overview.</Text>
-        </View>
-
-        <BudgetSummary />
-        <TransactionList transactions={transactions} />
-      </View>
-    </SafeAreaView>
+    <Screen
+      refreshControl={
+        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />
+      }
+    >
+      <Animated.View entering={enter(0)}>
+        <HomeHeader />
+      </Animated.View>
+      <Animated.View entering={enter(1)}>
+        <BalanceCard />
+      </Animated.View>
+      <Animated.View entering={enter(2)}>
+        <SafeToSpendCard />
+      </Animated.View>
+      <Animated.View entering={enter(3)}>
+        <BudgetPeek />
+      </Animated.View>
+      <Animated.View entering={enter(4)}>
+        <ActivityFeed />
+      </Animated.View>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  container: {
-    flex: 1,
-    padding: 16,
-  },
-  header: {
-    alignItems: 'center',
-    marginBottom: 16,
-    paddingTop: 12,
-  },
-  logo: {
-    width: 88,
-    height: 88,
-  },
-  greetingText: {
-    fontFamily: Fonts.heading,
-    fontSize: FontSize.lg,
-    color: '#F9FAFB',
-    fontWeight: '700',
-    marginTop: 12,
-  },
-  greetingSubText: {
-    fontFamily: Fonts.body,
-    fontSize: FontSize.base,
-    color: '#9CA3AF',
-    marginTop: 4,
-  },
-});
