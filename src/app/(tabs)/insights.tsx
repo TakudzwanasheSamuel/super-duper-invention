@@ -8,6 +8,7 @@ import { BarChart } from '@/components/charts/BarChart';
 import { CashFlowChart } from '@/components/charts/CashFlowChart';
 import { CalendarHeatmap } from '@/components/charts/CalendarHeatmap';
 import { TransactionsBrowser } from '@/components/insights/TransactionsBrowser';
+import { WrappedStory } from '@/components/insights/WrappedStory';
 import { useInsights } from '@/features/insights/useInsights';
 import { monthKey, monthLabel, shiftMonth, WEEKDAY_LONG } from '@/features/insights/compute';
 import { useUserStore } from '@/store/useUserStore';
@@ -19,6 +20,7 @@ export default function InsightsScreen({ now = new Date() }: { now?: Date }) {
   const thisMonth = monthKey(now);
   const [month, setMonth] = useState(thisMonth);
   const [selected, setSelected] = useState<string | null>(null);
+  const [wrapped, setWrapped] = useState(false);
   const primary = useUserStore(s => s.primaryCurrency);
   const hide = useUserStore(s => s.hideAmounts);
   const ins = useInsights(month);
@@ -87,6 +89,22 @@ export default function InsightsScreen({ now = new Date() }: { now?: Date }) {
           </AppText>
         ) : null}
       </Card>
+
+      {ins.current > 0 ? (
+        <Pressable
+          testID="open-wrapped"
+          accessibilityRole="button"
+          onPress={() => setWrapped(true)}
+          style={[styles.wrapped, { borderColor: t.colors.border }]}
+        >
+          <AppText variant="heading">✨</AppText>
+          <AppText variant="bodyStrong" style={styles.flex}>
+            {isCurrent ? `Your ${monthLabel(month).split(' ')[0]} so far, wrapped` : `Your ${monthLabel(month).split(' ')[0]} wrapped`}
+          </AppText>
+          <Ionicons name="chevron-forward" size={18} color={t.colors.textMuted} />
+        </Pressable>
+      ) : null}
+      <WrappedStory month={wrapped ? month : null} onClose={() => setWrapped(false)} />
 
       {/* Category donut + legend table */}
       <SectionHeader title="Where it went" />
@@ -208,6 +226,15 @@ export default function InsightsScreen({ now = new Date() }: { now?: Date }) {
 const useStyles = makeStyles(t => ({
   nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   dim: { opacity: 0.3 },
+  wrapped: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: t.spacing.md,
+    padding: t.spacing.lg,
+    borderRadius: t.radius.xl,
+    borderWidth: 1,
+    backgroundColor: t.colors.surface,
+  },
   deltaRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
   donutWrap: { alignItems: 'center', gap: t.spacing.lg },
   legend: { alignSelf: 'stretch', gap: 2 },
