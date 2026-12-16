@@ -45,7 +45,7 @@
           "data": [
             {
               "scheme": "mybudget",
-              "host": "budget"
+              "host": "plan"
             },
             {
               "scheme": "mybudget",
@@ -53,7 +53,11 @@
             },
             {
               "scheme": "mybudget",
-              "host": "settings"
+              "host": "me"
+            },
+            {
+              "scheme": "mybudget",
+              "host": "add"
             }
           ],
           "category": [

@@ -1,6 +1,7 @@
 import { openLegacyDatabase } from '@/api/sqliteCompat';
 import { ReactNode } from 'react';
 import { getDefaultIconForCategory } from '@/constants/categories';
+import { PaymentMethod } from '@/constants/paymentMethods';
 
 // --- TypeScript Interfaces ---
 export interface TransactionRow {
@@ -16,7 +17,7 @@ export interface TransactionRow {
    */
   category_id: number | null;
   note: string;
-  payment_method: 'card' | 'cash';
+  payment_method: PaymentMethod;
   timestamp: number;
 }
 
@@ -182,6 +183,34 @@ const MIGRATIONS: ReadonlyArray<(tx: any) => void> = [
       'CREATE TABLE IF NOT EXISTS app_prefs (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);'
     );
   },
+
+  // v4 — mobile money + bank payment methods. SQLite can't ALTER a CHECK
+  // constraint, so rebuild the table and copy rows across. Runs inside the
+  // migration transaction: any failure rolls back and leaves data intact.
+  (tx) => {
+    tx.executeSql(
+      `CREATE TABLE transactions_v4 (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        type TEXT NOT NULL CHECK(type IN ('income', 'expense')),
+        amount INTEGER NOT NULL,
+        currency TEXT NOT NULL CHECK(currency IN ('USD', 'ZiG')),
+        rate REAL,
+        category_id INTEGER,
+        note TEXT,
+        payment_method TEXT CHECK(payment_method IN ('cash', 'card', 'ecocash', 'innbucks', 'omari', 'bank')),
+        timestamp INTEGER NOT NULL,
+        FOREIGN KEY (category_id) REFERENCES categories(id)
+      );`
+    );
+    tx.executeSql(
+      `INSERT INTO transactions_v4 (id, type, amount, currency, rate, category_id, note, payment_method, timestamp)
+       SELECT id, type, amount, currency, rate, category_id, note, payment_method, timestamp FROM transactions;`
+    );
+    tx.executeSql('DROP TABLE transactions;');
+    tx.executeSql('ALTER TABLE transactions_v4 RENAME TO transactions;');
+    tx.executeSql('CREATE INDEX IF NOT EXISTS idx_transactions_timestamp ON transactions(timestamp);');
+    tx.executeSql('CREATE INDEX IF NOT EXISTS idx_transactions_category ON transactions(category_id);');
+  },
 ];
 
 /** Schema version the app expects after migrations (exported for tests). */
@@ -192,28 +221,40 @@ export const SCHEMA_VERSION = MIGRATIONS.length;
  * stored version. Safe to call on every app start.
  */
 const runMigrations = (onDone?: () => void) => {
+  let began = false;
   db.transaction(
     (tx: any) => {
-      tx.executeSql(
-        'PRAGMA user_version;',
-        [],
-        (_: any, { rows }: any) => {
-          const current: number = rows._array?.[0]?.user_version ?? 0;
-          const target = MIGRATIONS.length;
+      // Any statement error inside a migration aborts the whole run.
+      const strict = {
+        executeSql: (sql: string, params: any[] = [], ok?: any) =>
+          tx.executeSql(sql, params, ok, (_: unknown, error: unknown) => {
+            throw error;
+          }),
+      };
 
-          if (current >= target) return;
+      let current = 0;
+      strict.executeSql('PRAGMA user_version;', [], (_: any, { rows }: any) => {
+        current = rows._array?.[0]?.user_version ?? 0;
+      });
 
-          // Apply each pending migration in order, then stamp the new version.
-          for (let i = current; i < target; i++) {
-            MIGRATIONS[i](tx);
-          }
-          // user_version doesn't accept parametrized binding — interpolate the
-          // integer literal directly. target is hard-coded above, not user input.
-          tx.executeSql(`PRAGMA user_version = ${target};`);
-        }
-      );
+      const target = MIGRATIONS.length;
+      if (current >= target) return;
+
+      strict.executeSql('BEGIN;');
+      began = true;
+      for (let i = current; i < target; i++) {
+        MIGRATIONS[i](strict);
+      }
+      // user_version doesn't accept parametrized binding — interpolate the
+      // integer literal directly. target is hard-coded above, not user input.
+      strict.executeSql(`PRAGMA user_version = ${target};`);
+      strict.executeSql('COMMIT;');
+      began = false;
     },
     (error: unknown) => {
+      if (began) {
+        db.transaction(tx => tx.executeSql('ROLLBACK;', [], undefined, () => true));
+      }
       if (__DEV__) console.error('Database migration error:', error);
     },
     () => {

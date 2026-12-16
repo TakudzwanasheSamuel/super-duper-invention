@@ -18,10 +18,11 @@ import { useTransactionStore } from '@/store/useTransactionStore';
 import { useCategoryStore } from '@/store/useCategoryStore';
 import { TransactionRow } from '@/api/db';
 import { formatCurrency } from '@/utils/finance';
+import { PAYMENT_METHODS, PaymentMethod, paymentMethodLabel } from '@/constants/paymentMethods';
 
 type Currency = 'USD' | 'ZiG';
 type TxType = 'income' | 'expense';
-type PaymentMethod = 'card' | 'cash';
+
 
 type EditDraft = {
   amount: string;
@@ -320,7 +321,7 @@ export default function InsightsScreen() {
             <Text style={styles.detailLabel}>Payment method</Text>
             {editing && draft ? (
               <View style={styles.pillRow}>
-                {(['card', 'cash'] as PaymentMethod[]).map(p => {
+                {PAYMENT_METHODS.map(p => {
                   const active = draft.payment_method === p;
                   return (
                     <TouchableOpacity
@@ -329,7 +330,7 @@ export default function InsightsScreen() {
                       onPress={() => setDraft({ ...draft, payment_method: p })}
                     >
                       <Text style={[styles.pillText, active && styles.pillTextActive]}>
-                        {p}
+                        {paymentMethodLabel(p)}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -337,7 +338,7 @@ export default function InsightsScreen() {
               </View>
             ) : (
               <Text style={styles.detailValue}>
-                {selectedTx.payment_method || 'N/A'}
+                {paymentMethodLabel(selectedTx.payment_method)}
               </Text>
             )}
 
@@ -543,6 +544,7 @@ const styles = StyleSheet.create({
   },
   pillRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
     marginTop: 4,
   },

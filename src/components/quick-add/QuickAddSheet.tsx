@@ -1,0 +1,351 @@
+import React, { useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
+import Animated, {
+  FadeIn,
+  SlideInDown,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { runOnJS } from 'react-native-worklets';
+import * as Haptics from 'expo-haptics';
+import { makeStyles, useTheme } from '@/theme';
+import {
+  AppText,
+  Button,
+  Chip,
+  IconButton,
+  SegmentedControl,
+  TextField,
+  useToast,
+} from '@/components/ui';
+import { Numpad } from './Numpad';
+import { applyKey, entryToCents, formatEntry, NumpadKey } from '@/features/quick-add/amountEntry';
+import {
+  buildTransaction,
+  Currency,
+  loadMemory,
+  QuickAddDraft,
+  rememberDraft,
+  TxType,
+  validateDraft,
+} from '@/features/quick-add/draft';
+import { PAYMENT_METHOD_INFO, PAYMENT_METHODS } from '@/constants/paymentMethods';
+import { useCategoryStore } from '@/store/useCategoryStore';
+import { useTransactionStore } from '@/store/useTransactionStore';
+import { useRateStore } from '@/store/useRateStore';
+import { useUserStore } from '@/store/useUserStore';
+import { convertAmountCents, formatCurrency } from '@/utils/finance';
+
+const TYPE_SEGMENTS = [
+  { value: 'expense' as const, label: 'Expense' },
+  { value: 'income' as const, label: 'Income' },
+];
+
+export function QuickAddSheet({ onClose }: { onClose: () => void }) {
+  const t = useTheme();
+  const styles = useStyles();
+  const insets = useSafeAreaInsets();
+  const toast = useToast();
+
+  const categories = useCategoryStore(s => s.categories);
+  const addTransaction = useTransactionStore(s => s.addTransaction);
+  const deleteTransaction = useTransactionStore(s => s.deleteTransaction);
+  const storedRate = useRateStore(s => s.lastRate);
+  const primary = useUserStore(s => s.primaryCurrency);
+
+  const memory = useRef(loadMemory(primary));
+  const [draft, setDraft] = useState<QuickAddDraft>(() => ({
+    entry: '',
+    type: 'expense',
+    currency: memory.current.currency,
+    method: memory.current.method,
+    categoryId: memory.current.expenseCategoryId,
+    note: '',
+    rate: null,
+  }));
+  const [showNote, setShowNote] = useState(false);
+
+  const ofType = useMemo(() => categories.filter(c => c.type === draft.type), [categories, draft.type]);
+  const cents = entryToCents(draft.entry);
+  const accent = draft.type === 'income' ? t.colors.success : t.colors.primary;
+  const currencyColor = draft.currency === 'USD' ? t.colors.usd : t.colors.zig;
+  const rate = storedRate > 0 ? storedRate : 1;
+  const other: Currency = draft.currency === 'USD' ? 'ZiG' : 'USD';
+  const converted = convertAmountCents(cents, draft.currency, other, rate) / 100;
+
+  // --- motion -----------------------------------------------------------
+  const bump = useSharedValue(1);
+  const shake = useSharedValue(0);
+  const drag = useSharedValue(0);
+  const amountStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: bump.value }, { translateX: shake.value }],
+  }));
+  const sheetStyle = useAnimatedStyle(() => ({ transform: [{ translateY: drag.value }] }));
+
+  const pan = Gesture.Pan()
+    .onChange(e => {
+      drag.value = Math.max(0, drag.value + e.changeY);
+    })
+    .onEnd(e => {
+      if (drag.value > 140 || e.velocityY > 900) {
+        runOnJS(onClose)();
+      } else {
+        drag.value = withSpring(0, t.motion.spring);
+      }
+    });
+
+  // --- handlers ---------------------------------------------------------
+  const onKey = (key: NumpadKey) => {
+    setDraft(d => ({ ...d, entry: applyKey(d.entry, key) }));
+    bump.value = withSequence(withTiming(1.04, { duration: 60 }), withSpring(1, t.motion.spring));
+  };
+
+  const setType = (type: TxType) =>
+    setDraft(d => ({
+      ...d,
+      type,
+      categoryId:
+        type === 'expense' ? memory.current.expenseCategoryId : memory.current.incomeCategoryId,
+    }));
+
+  const toggleCurrency = () => {
+    Haptics.selectionAsync();
+    setDraft(d => ({ ...d, currency: d.currency === 'USD' ? 'ZiG' : 'USD' }));
+  };
+
+  const save = () => {
+    if (!validateDraft(draft).ok) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      shake.value = withSequence(
+        withTiming(-10, { duration: 50 }),
+        withTiming(10, { duration: 50 }),
+        withTiming(-6, { duration: 50 }),
+        withTiming(0, { duration: 50 }),
+      );
+      return;
+    }
+    const row = buildTransaction(draft, { categories, storedRate: rate });
+    const id = addTransaction(row);
+    memory.current = rememberDraft(draft, row.category_id, memory.current);
+
+    const catName = categories.find(c => c.id === row.category_id)?.name;
+    const amountLabel = formatCurrency(row.amount / 100, row.currency);
+    toast.show({
+      message: `${draft.type === 'income' ? 'Added' : 'Logged'} ${amountLabel}${catName ? ` · ${catName}` : ''}`,
+      action: id != null ? { label: 'Undo', onPress: () => deleteTransaction(id) } : undefined,
+    });
+    onClose();
+  };
+
+  const selectedCategoryId =
+    draft.categoryId != null && ofType.some(c => c.id === draft.categoryId)
+      ? draft.categoryId
+      : ofType[0]?.id ?? null;
+
+  return (
+    <View style={styles.root} testID="quick-add">
+      <Animated.View entering={FadeIn.duration(180)} style={styles.backdrop}>
+        <Pressable
+          style={styles.fill}
+          accessibilityRole="button"
+          accessibilityLabel="Close quick add"
+          onPress={onClose}
+        />
+      </Animated.View>
+
+      <Animated.View
+        entering={SlideInDown.springify().damping(20).stiffness(180)}
+        style={[styles.sheet, { paddingBottom: insets.bottom + 12 }, sheetStyle]}
+      >
+        <GestureDetector gesture={pan}>
+          <View style={styles.grabArea}>
+            <View style={styles.handle} />
+            <View style={styles.topRow}>
+              <SegmentedControl
+                segments={[
+                  { ...TYPE_SEGMENTS[0], accent: t.colors.primary },
+                  { ...TYPE_SEGMENTS[1], accent: t.colors.success },
+                ]}
+                value={draft.type}
+                onChange={setType}
+                style={styles.segment}
+              />
+              <IconButton icon="close" label="Close" size={38} onPress={onClose} />
+            </View>
+          </View>
+        </GestureDetector>
+
+        {/* Amount */}
+        <View style={styles.amountBlock}>
+          <Pressable
+            testID="currency-toggle"
+            accessibilityRole="button"
+            accessibilityLabel={`Currency ${draft.currency}. Tap to switch to ${other}`}
+            onPress={toggleCurrency}
+            style={[styles.currencyPill, { borderColor: currencyColor }]}
+          >
+            <AppText variant="overline" style={{ color: currencyColor }}>
+              {draft.currency}
+            </AppText>
+            <AppText variant="caption" tone="faint">
+              ⇄
+            </AppText>
+          </Pressable>
+
+          <Animated.View style={amountStyle}>
+            <AppText
+              testID="amount-display"
+              variant="hero"
+              align="center"
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              style={{ color: draft.entry ? t.colors.text : t.colors.textFaint, fontSize: 52, lineHeight: 60 }}
+              accessibilityLiveRegion="polite"
+            >
+              <AppText variant="title" style={{ color: currencyColor }}>
+                {draft.currency === 'USD' ? '$' : 'ZiG '}
+              </AppText>
+              {formatEntry(draft.entry)}
+            </AppText>
+          </Animated.View>
+
+          <AppText variant="caption" tone="faint" testID="conversion">
+            {cents > 0 ? `≈ ${formatCurrency(converted, other)} · ` : ''}1 USD = {rate.toFixed(2)} ZiG
+          </AppText>
+        </View>
+
+        {/* Category */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chips}
+          keyboardShouldPersistTaps="handled"
+        >
+          {ofType.map(c => (
+            <Chip
+              key={c.id}
+              testID={`category-${c.id}`}
+              label={c.name}
+              icon={c.icon_name}
+              accent={accent}
+              selected={c.id === selectedCategoryId}
+              onPress={() => setDraft(d => ({ ...d, categoryId: c.id }))}
+            />
+          ))}
+          {ofType.length === 0 ? (
+            <AppText variant="caption" tone="faint">
+              No {draft.type} categories yet. Add some under Me → Categories.
+            </AppText>
+          ) : null}
+        </ScrollView>
+
+        {/* Method */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chips}
+          keyboardShouldPersistTaps="handled"
+        >
+          {PAYMENT_METHODS.map(m => (
+            <Chip
+              key={m}
+              testID={`method-${m}`}
+              label={PAYMENT_METHOD_INFO[m].label}
+              ionicon={PAYMENT_METHOD_INFO[m].icon}
+              accent={t.colors.info}
+              selected={draft.method === m}
+              onPress={() => setDraft(d => ({ ...d, method: m }))}
+            />
+          ))}
+        </ScrollView>
+
+        {showNote ? (
+          <View style={styles.pad}>
+            <TextField
+              testID="note-input"
+              placeholder="What was it for?"
+              value={draft.note}
+              onChangeText={note => setDraft(d => ({ ...d, note }))}
+              autoFocus
+              returnKeyType="done"
+              maxLength={80}
+            />
+          </View>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setShowNote(true)}
+            style={styles.addNote}
+            hitSlop={6}
+          >
+            <AppText variant="caption" tone="primary">
+              + Add a note
+            </AppText>
+          </Pressable>
+        )}
+
+        <View style={styles.pad}>
+          <Numpad onKey={onKey} />
+          <Button
+            testID="save-transaction"
+            label={
+              cents > 0
+                ? `${draft.type === 'income' ? 'Add income' : 'Log expense'} · ${formatCurrency(cents / 100, draft.currency)}`
+                : draft.type === 'income'
+                  ? 'Add income'
+                  : 'Log expense'
+            }
+            size="lg"
+            fullWidth
+            haptic={false}
+            onPress={save}
+            style={styles.save}
+          />
+        </View>
+      </Animated.View>
+    </View>
+  );
+}
+
+const useStyles = makeStyles(t => ({
+  root: { flex: 1, justifyContent: 'flex-end' },
+  fill: { flex: 1 },
+  backdrop: { ...({ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as const), backgroundColor: t.colors.overlay },
+  sheet: {
+    backgroundColor: t.colors.surface,
+    borderTopLeftRadius: t.radius.xxl,
+    borderTopRightRadius: t.radius.xxl,
+    borderWidth: 1,
+    borderColor: t.colors.border,
+    gap: t.spacing.md,
+  },
+  grabArea: { paddingHorizontal: t.spacing.xl, paddingTop: t.spacing.sm, gap: t.spacing.md },
+  handle: {
+    alignSelf: 'center',
+    width: 40,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: t.colors.borderStrong,
+  },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: t.spacing.md },
+  segment: { flex: 1 },
+  amountBlock: { alignItems: 'center', gap: 6, paddingHorizontal: t.spacing.xl },
+  currencyPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    height: 28,
+    borderRadius: t.radius.pill,
+    borderWidth: 1,
+  },
+  chips: { gap: 8, paddingHorizontal: t.spacing.xl },
+  addNote: { alignSelf: 'center', paddingVertical: 2 },
+  pad: { paddingHorizontal: t.spacing.xl },
+  save: { marginTop: t.spacing.md },
+}));

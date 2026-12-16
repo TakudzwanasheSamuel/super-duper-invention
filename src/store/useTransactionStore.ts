@@ -2,25 +2,30 @@ import { create } from 'zustand';
 import { openLegacyDatabase } from '@/api/sqliteCompat';
 import { TransactionRow } from '@/api/db';
 import { useUserStore } from './useUserStore';
+import { PAYMENT_METHODS, PaymentMethod } from '@/constants/paymentMethods';
+import { convertAmountCents } from '@/utils/finance';
 
 const db = openLegacyDatabase('dark-luxury.db');
 
-type PaymentMethod = 'all' | 'card' | 'cash';
+export type PaymentMethodFilter = 'all' | PaymentMethod;
 
 type State = {
   transactions: TransactionRow[];
   currentExchangeRate: number;
-  paymentMethodFilter: PaymentMethod;
+  paymentMethodFilter: PaymentMethodFilter;
 };
 
 type Actions = {
-  addTransaction: (transaction: Omit<TransactionRow, 'id'>) => void;
+  /** Inserts and refreshes; returns the new row id (or null on failure). */
+  addTransaction: (transaction: Omit<TransactionRow, 'id'>) => number | null;
   updateTransaction: (transaction: TransactionRow) => void;
   deleteTransaction: (id: number) => void;
   fetchTransactions: () => void;
   updateRate: (newRate: number) => void;
   getConvertedBalance: () => number;
-  setPaymentMethodFilter: (filter: PaymentMethod) => void;
+  setPaymentMethodFilter: (filter: PaymentMethodFilter) => void;
+  /** Expense totals (whole units, primary currency) per payment method. */
+  getSpendByMethod: () => Record<PaymentMethod, number>;
   getCardSpend: () => number;
   getCashSpend: () => number;
 };
@@ -58,6 +63,7 @@ export const useTransactionStore = create<State & Actions>((set, get) => ({
   },
 
   addTransaction: (transaction) => {
+    let insertedId: number | null = null;
     db.transaction(tx => {
       tx.executeSql(
         'INSERT INTO transactions (type, amount, currency, rate, category_id, note, payment_method, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
@@ -72,6 +78,9 @@ export const useTransactionStore = create<State & Actions>((set, get) => ({
           transaction.timestamp,
         ],
         () => {
+          tx.executeSql('SELECT last_insert_rowid() AS id', [], (_, { rows }) => {
+            insertedId = rows._array[0]?.id ?? null;
+          });
           get().fetchTransactions();
         },
         (_, error) => {
@@ -80,6 +89,7 @@ export const useTransactionStore = create<State & Actions>((set, get) => ({
         }
       );
     });
+    return insertedId;
   },
 
   updateTransaction: (transaction) => {
@@ -152,7 +162,7 @@ export const useTransactionStore = create<State & Actions>((set, get) => ({
     return totalInCents / 100;
   },
 
-  setPaymentMethodFilter: (filter: PaymentMethod) => {
+  setPaymentMethodFilter: (filter: PaymentMethodFilter) => {
     set({ paymentMethodFilter: filter });
     get().fetchTransactions();
   },
@@ -197,5 +207,17 @@ export const useTransactionStore = create<State & Actions>((set, get) => ({
       }, 0);
 
     return cashSpend / 100;
+  },
+
+  getSpendByMethod: () => {
+    const { transactions, currentExchangeRate } = get();
+    const { primaryCurrency } = useUserStore.getState();
+    const out = Object.fromEntries(PAYMENT_METHODS.map(m => [m, 0])) as Record<PaymentMethod, number>;
+    for (const t of transactions) {
+      if (t.type !== 'expense' || !(t.payment_method in out)) continue;
+      out[t.payment_method] += convertAmountCents(t.amount, t.currency, primaryCurrency, currentExchangeRate);
+    }
+    for (const m of PAYMENT_METHODS) out[m] = out[m] / 100;
+    return out;
   },
 }));

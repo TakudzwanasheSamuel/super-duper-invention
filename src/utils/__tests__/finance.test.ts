@@ -25,7 +25,7 @@ const tx = (over: Partial<TransactionRow>): TransactionRow => ({
 describe('formatCurrency', () => {
   it('formats USD and ZiG with separators', () => {
     expect(formatCurrency(1234.5, 'USD')).toBe('$1,234.50');
-    expect(formatCurrency(1234.5, 'ZiG')).toBe('Z1,234.50');
+    expect(formatCurrency(1234.5, 'ZiG')).toBe('ZiG 1,234.50');
   });
 
   it('prefixes negatives and optionally positives', () => {
@@ -36,7 +36,7 @@ describe('formatCurrency', () => {
 
   it('treats non-finite numbers as zero', () => {
     expect(formatCurrency(NaN, 'USD')).toBe('$0.00');
-    expect(formatCurrency(Infinity, 'ZiG')).toBe('Z0.00');
+    expect(formatCurrency(Infinity, 'ZiG')).toBe('ZiG 0.00');
   });
 });
 

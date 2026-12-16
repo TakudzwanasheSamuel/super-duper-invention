@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, StyleProp, ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { MaterialIcons } from '@expo/vector-icons';
+import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { makeStyles, useTheme } from '@/theme';
 import { AppText } from './AppText';
@@ -13,12 +13,14 @@ export type ChipProps = {
   onPress?: () => void;
   /** MaterialIcons glyph name (category icons are stored this way). */
   icon?: string;
+  /** Ionicons glyph name, used instead of `icon` when set. */
+  ionicon?: keyof typeof Ionicons.glyphMap;
   accent?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 };
 
-export function Chip({ label, selected = false, onPress, icon, accent, style, testID }: ChipProps) {
+export function Chip({ label, selected = false, onPress, icon, ionicon, accent, style, testID }: ChipProps) {
   const t = useTheme();
   const styles = useStyles();
   const press = usePressScale(0.94);
@@ -42,7 +44,9 @@ export function Chip({ label, selected = false, onPress, icon, accent, style, te
           selected && { backgroundColor: tint, borderColor: tint },
         ]}
       >
-        {icon ? (
+        {ionicon ? (
+          <Ionicons name={ionicon} size={16} color={selected ? t.colors.onPrimary : tint} />
+        ) : icon ? (
           <MaterialIcons
             name={icon as keyof typeof MaterialIcons.glyphMap}
             size={16}
