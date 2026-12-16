@@ -131,3 +131,10 @@ export const daylight: Palette = {
   gradientHero: ['#FFE3D3', '#FFF1E2', '#FFFFFF'],
   chart: ['#E34A28', '#7C5CE0', '#BA7404', '#0E9F69', '#3A81F5', '#DB2777'],
 };
+
+/** `#RRGGBB` + alpha (0–1) → `rgba(...)`. Use for tints so content on top stays opaque. */
+export function withAlpha(hex: string, alpha: number): string {
+  const n = parseInt(hex.slice(1, 7), 16);
+  const a = Math.max(0, Math.min(1, alpha));
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}

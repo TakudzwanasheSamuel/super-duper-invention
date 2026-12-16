@@ -47,8 +47,11 @@ export function Button({
   const press = usePressScale(0.97);
   const inactive = disabled || loading;
 
-  const fg =
-    variant === 'primary'
+  // A disabled primary button goes flat rather than showing a faded gradient.
+  const flatPrimary = variant === 'primary' && disabled && !loading;
+  const fg = flatPrimary
+    ? t.colors.textFaint
+    : variant === 'primary'
       ? t.colors.onPrimary
       : variant === 'danger'
         ? t.colors.danger
@@ -82,7 +85,7 @@ export function Button({
   );
 
   return (
-    <Animated.View style={[press.style, fullWidth && styles.full, inactive && styles.disabled, style]}>
+    <Animated.View style={[press.style, fullWidth && styles.full, inactive && !flatPrimary && styles.disabled, style]}>
       <Pressable
         testID={testID}
         accessibilityRole="button"
@@ -97,9 +100,10 @@ export function Button({
           styles.base,
           variant === 'secondary' && styles.secondary,
           variant === 'danger' && styles.danger,
+          flatPrimary && styles.flat,
         ]}
       >
-        {variant === 'primary' ? (
+        {variant === 'primary' && !flatPrimary ? (
           <LinearGradient
             colors={t.colors.gradientPrimary}
             start={{ x: 0, y: 0 }}
@@ -126,6 +130,7 @@ const useStyles = makeStyles(t => ({
     borderColor: t.colors.border,
   },
   danger: { backgroundColor: t.colors.dangerSoft },
+  flat: { backgroundColor: t.colors.surfaceRaised },
   full: { alignSelf: 'stretch' },
   disabled: { opacity: 0.45 },
 }));

@@ -40,7 +40,6 @@ export function OnboardingLayout({
           ) : null}
           {showLogo ? (
             <Animated.View entering={FadeInDown.springify().damping(18)} style={styles.logoWrap}>
-              <View style={styles.glow} />
               <Image source={require('../../../assets/images/logo.png')} style={styles.logo} contentFit="contain" />
             </Animated.View>
           ) : null}
@@ -71,15 +70,7 @@ const useStyles = makeStyles(t => ({
   steps: { flexDirection: 'row', gap: 6, alignSelf: 'center' },
   step: { width: 28, height: 4, borderRadius: 2, backgroundColor: t.colors.border },
   logoWrap: { alignSelf: 'center', alignItems: 'center', justifyContent: 'center' },
-  glow: {
-    position: 'absolute',
-    width: 150,
-    height: 150,
-    borderRadius: 75,
-    backgroundColor: t.colors.primary,
-    opacity: t.isDark ? 0.18 : 0.12,
-  },
-  logo: { width: 112, height: 112 },
+  logo: { width: 128, height: 128 },
   text: { gap: t.spacing.sm },
   body: { gap: t.spacing.md },
   footer: { padding: t.spacing.xxl, paddingTop: 0 },

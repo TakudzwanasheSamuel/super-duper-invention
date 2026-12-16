@@ -51,9 +51,15 @@ export default function RateHistoryChart() {
     <View style={styles.wrap} testID="rate-chart">
       <View style={styles.head}>
         <AppText variant="heading">Rate history</AppText>
-        <AppText variant="caption" style={{ color: change > 0 ? t.colors.danger : t.colors.success }}>
-          {change > 0 ? '▲' : '▼'} {Math.abs(change).toFixed(1)}% since {shortDate(history[0].timestamp)}
-        </AppText>
+        {Math.abs(change) < 0.05 ? (
+          <AppText variant="caption" tone="muted">
+            No change since {shortDate(history[0].timestamp)}
+          </AppText>
+        ) : (
+          <AppText variant="caption" style={{ color: change > 0 ? t.colors.danger : t.colors.success }}>
+            {change > 0 ? '▲' : '▼'} {Math.abs(change).toFixed(1)}% since {shortDate(history[0].timestamp)}
+          </AppText>
+        )}
       </View>
       <AppText variant="caption" tone="muted" testID="rate-chart-value">
         {shortDate(history[sel].timestamp)}: {history[sel].rate.toFixed(2)} ZiG
