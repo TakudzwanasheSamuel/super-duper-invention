@@ -85,6 +85,25 @@ MYBUDGET_KEY_PASSWORD=...
 
 Back up the `.jks` file. If it's lost, existing installs can't be updated.
 
+## 🌐 Web portal
+
+`web/` is a Next.js site deployed on Vercel. It has:
+
+- **Download page**: serves the newest APK from the public releases repo (`TakudzwanasheSamuel/mybudget-releases`).
+- **Privacy policy** at `/privacy`.
+- **Account links** at `/auth/action`: Firebase password-reset, email-verification and email-recovery links land here.
+- **Admin** at `/admin`: only the owner's Google account gets in, and the server checks every request. It has users (disable, enable, delete), usage stats, push messages to every phone, the in-app announcement banner, the minimum app version and releases.
+- **App endpoints**: `GET /api/latest` (version and announcement check) and `POST /api/devices` (push token registration).
+
+```bash
+cd web
+npm install
+npm run dev          # http://localhost:3000
+npm run typecheck && npm run lint && npm test && npm run build
+```
+
+Server settings are listed in `web/.env.example`. The admin area needs `FIREBASE_SERVICE_ACCOUNT_B64`, the base64 of a Firebase service-account key, set in Vercel and never committed.
+
 ## 🧪 Testing & CI
 
 ```bash
