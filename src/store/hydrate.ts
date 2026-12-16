@@ -10,6 +10,7 @@ import { useBudgetStore } from './useBudgetStore';
 import { useGoalStore } from './useGoalStore';
 import { useWalletStore } from './useWalletStore';
 import { useIouStore } from './useIouStore';
+import { useMukandoStore } from './useMukandoStore';
 
 /**
  * Load every store from the database. Used at startup and after restoring a
@@ -44,4 +45,5 @@ export function hydrateAllStores() {
   useBudgetStore.getState().load();
   useGoalStore.getState().fetchGoals();
   useIouStore.getState().fetch();
+  useMukandoStore.getState().fetch();
 }

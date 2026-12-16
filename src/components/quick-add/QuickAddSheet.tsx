@@ -42,7 +42,7 @@ import { useTransactionStore } from '@/store/useTransactionStore';
 import { useRateStore } from '@/store/useRateStore';
 import { useUserStore } from '@/store/useUserStore';
 import { useWalletStore } from '@/store/useWalletStore';
-import { convertAmountCents, formatCurrency, isIouCategoryName, isNonSpendCategoryName } from '@/utils/finance';
+import { convertAmountCents, formatCurrency, isManagedCategoryName, isNonSpendCategoryName } from '@/utils/finance';
 import { frequentTransactions, Suggestion } from '@/api/queries';
 import { useBudgetStore } from '@/store/useBudgetStore';
 import { budgetAlert, BudgetAlert, monthInfo, toPrimaryCents } from '@/features/budget/compute';
@@ -82,9 +82,9 @@ export function QuickAddSheet({ onClose }: { onClose: () => void }) {
   // Repeated spends from the last 60 days, for one-tap "same again".
   const [suggestions] = useState<Suggestion[]>(() => frequentTransactions(Date.now() - 60 * 864e5));
 
-  // IOUs are logged from Plan › Lent & borrowed, so they stay out of the picker.
+  // IOUs and mukando are logged from their own cards in Plan, so they stay out of the picker.
   const ofType = useMemo(
-    () => categories.filter(c => c.type === draft.type && !isIouCategoryName(c.name)),
+    () => categories.filter(c => c.type === draft.type && !isManagedCategoryName(c.name)),
     [categories, draft.type],
   );
   const cents = entryToCents(draft.entry);

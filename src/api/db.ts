@@ -103,6 +103,31 @@ export interface IouPaymentRow {
   timestamp: number;
 }
 
+export type MukandoFrequency = 'weekly' | 'monthly';
+
+export interface MukandoGroupRow {
+  id: number;
+  name: string;
+  contribution: number;
+  currency: 'USD' | 'ZiG';
+  frequency: MukandoFrequency;
+  members: number;
+  my_turn: number;
+  start_at: number;
+  archived: number;
+  created_at: number;
+}
+
+export interface MukandoEntryRow {
+  id: number;
+  group_id: number;
+  round: number;
+  kind: 'paid' | 'received';
+  amount: number;
+  tx_id: number | null;
+  timestamp: number;
+}
+
 export interface WalletRow {
   id: number;
   name: string;
@@ -378,6 +403,36 @@ const MIGRATIONS: readonly ((tx: any) => void)[] = [
       );`
     );
     tx.executeSql('CREATE INDEX IF NOT EXISTS idx_iou_payments_iou ON iou_payments(iou_id);');
+  },
+
+  // v9 — mukando: rotating savings groups, your contributions and your payout.
+  (tx) => {
+    tx.executeSql(
+      `CREATE TABLE mukando_groups (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        contribution INTEGER NOT NULL CHECK(contribution > 0),
+        currency TEXT NOT NULL CHECK(currency IN ('USD', 'ZiG')),
+        frequency TEXT NOT NULL CHECK(frequency IN ('weekly', 'monthly')),
+        members INTEGER NOT NULL CHECK(members >= 2),
+        my_turn INTEGER NOT NULL CHECK(my_turn >= 1 AND my_turn <= members),
+        start_at INTEGER NOT NULL,
+        archived INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+      );`
+    );
+    tx.executeSql(
+      `CREATE TABLE mukando_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        group_id INTEGER NOT NULL REFERENCES mukando_groups(id),
+        round INTEGER NOT NULL,
+        kind TEXT NOT NULL CHECK(kind IN ('paid', 'received')),
+        amount INTEGER NOT NULL CHECK(amount > 0),
+        tx_id INTEGER,
+        timestamp INTEGER NOT NULL
+      );`
+    );
+    tx.executeSql('CREATE INDEX IF NOT EXISTS idx_mukando_entries_group ON mukando_entries(group_id);');
   },
 ];
 

@@ -20,6 +20,8 @@ export const BACKUP_TABLES = [
   'goals',
   'ious',
   'iou_payments',
+  'mukando_groups',
+  'mukando_entries',
 ] as const;
 
 export const BACKUP_APP = 'myBudget';

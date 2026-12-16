@@ -7,6 +7,7 @@ import { MonthlyBudgetCard } from '@/components/plan/MonthlyBudgetCard';
 import { CategoryBudgets } from '@/components/plan/CategoryBudgets';
 import { Goals } from '@/components/plan/Goals';
 import { Ious } from '@/components/plan/Ious';
+import { Mukando } from '@/components/plan/Mukando';
 import { monthInfo } from '@/features/budget/compute';
 
 export default function PlanScreen() {
@@ -17,6 +18,7 @@ export default function PlanScreen() {
       <CategoryBudgets />
       <Goals />
       <Ious />
+      <Mukando />
 
       <SectionHeader title="How you pay" />
       <Card>

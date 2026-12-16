@@ -55,6 +55,7 @@ export const NON_SPEND_CATEGORY_NAMES: ReadonlySet<string> = new Set([
   'savings goal',
   'transfer',
   'ious',
+  'mukando',
 ]);
 
 /** Category that money lent, borrowed and paid back is logged under. */
@@ -62,6 +63,12 @@ export const IOU_CATEGORY_NAME = 'IOUs';
 
 export function isIouCategoryName(categoryName: string | undefined | null): boolean {
   return categoryName?.trim().toLowerCase() === 'ious';
+}
+
+/** Categories filled in by their own feature (IOUs, Mukando), not picked by hand. */
+export function isManagedCategoryName(categoryName: string | undefined | null): boolean {
+  const n = categoryName?.trim().toLowerCase();
+  return n === 'ious' || n === 'mukando';
 }
 
 export function isNonSpendCategoryName(categoryName: string | undefined | null): boolean {
