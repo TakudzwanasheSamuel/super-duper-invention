@@ -1,0 +1,103 @@
+import type { CategoryCurrencyTotal, Currency, TypeCurrencyTotal } from '@/api/queries';
+import { convertAmountCents, isNonSpendCategoryName } from '@/utils/finance';
+
+export type Money = { cents: number; currency: Currency };
+
+export type MonthInfo = {
+  start: number;
+  end: number;
+  daysInMonth: number;
+  dayOfMonth: number;
+  /** Days remaining including today (always ≥ 1). */
+  daysLeft: number;
+  label: string;
+};
+
+export function monthInfo(now: Date = new Date()): MonthInfo {
+  const start = new Date(now.getFullYear(), now.getMonth(), 1);
+  const end = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const dayOfMonth = now.getDate();
+  return {
+    start: start.getTime(),
+    end: end.getTime(),
+    daysInMonth,
+    dayOfMonth,
+    daysLeft: daysInMonth - dayOfMonth + 1,
+    label: start.toLocaleDateString('en-GB', { month: 'long' }),
+  };
+}
+
+export const toPrimaryCents = (m: Money, primary: Currency, rate: number) =>
+  convertAmountCents(m.cents, m.currency, primary, rate);
+
+/** Net balance (cents, primary currency) from type/currency totals. */
+export function balanceFromTotals(rows: TypeCurrencyTotal[], primary: Currency, rate: number): number {
+  return rows.reduce((acc, r) => {
+    const c = convertAmountCents(r.total, r.currency, primary, rate);
+    return acc + (r.type === 'income' ? c : -c);
+  }, 0);
+}
+
+export function incomeAndExpense(rows: TypeCurrencyTotal[], primary: Currency, rate: number) {
+  let income = 0;
+  let expense = 0;
+  for (const r of rows) {
+    const c = convertAmountCents(r.total, r.currency, primary, rate);
+    if (r.type === 'income') income += c;
+    else expense += c;
+  }
+  return { income, expense };
+}
+
+/**
+ * Month spend per category in primary-currency cents, plus the total that
+ * counts as *spending* (savings/transfer categories excluded).
+ */
+export function spendByCategory(
+  rows: CategoryCurrencyTotal[],
+  categoryNames: Map<number, string>,
+  primary: Currency,
+  rate: number,
+): { byCategory: Map<number | null, number>; spent: number; saved: number } {
+  const byCategory = new Map<number | null, number>();
+  let spent = 0;
+  let saved = 0;
+  for (const r of rows) {
+    const c = convertAmountCents(r.total, r.currency, primary, rate);
+    byCategory.set(r.category_id, (byCategory.get(r.category_id) ?? 0) + c);
+    const name = r.category_id != null ? categoryNames.get(r.category_id) : undefined;
+    if (isNonSpendCategoryName(name)) saved += c;
+    else spent += c;
+  }
+  return { byCategory, spent, saved };
+}
+
+export type BudgetLevel = 'ok' | 'warn' | 'over';
+
+export function budgetStatus(spentCents: number, limitCents: number) {
+  const ratio = limitCents > 0 ? spentCents / limitCents : 0;
+  const level: BudgetLevel = ratio > 1 ? 'over' : ratio >= 0.8 ? 'warn' : 'ok';
+  return { ratio, remaining: limitCents - spentCents, level };
+}
+
+/** What you can spend per day for the rest of the month and stay on budget. */
+export function safeToSpendToday(limitCents: number, spentCents: number, daysLeft: number): number {
+  const left = limitCents - spentCents;
+  if (left <= 0) return 0;
+  return Math.floor(left / Math.max(1, daysLeft));
+}
+
+/**
+ * Pace check: are you ahead of or behind an even spread through the month?
+ * Positive = under pace (good), negative = over pace.
+ */
+export function paceDelta(limitCents: number, spentCents: number, m: Pick<MonthInfo, 'dayOfMonth' | 'daysInMonth'>) {
+  const expected = Math.round((limitCents * m.dayOfMonth) / m.daysInMonth);
+  return expected - spentCents;
+}
+
+export function goalProgress(savedCents: number, targetCents: number) {
+  const ratio = targetCents > 0 ? Math.min(1, savedCents / targetCents) : 0;
+  return { ratio, remaining: Math.max(0, targetCents - savedCents), done: savedCents >= targetCents };
+}

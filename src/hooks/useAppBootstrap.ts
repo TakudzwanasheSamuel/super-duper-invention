@@ -10,6 +10,9 @@ import { useSubscriptionStore } from '@/store/useSubscriptionStore';
 import { useGroceryStore } from '@/store/useGroceryStore';
 import { useInsightsStore } from '@/store/useInsightsStore';
 import { PIN_KEY } from '@/constants/auth';
+import { useBudgetStore } from '@/store/useBudgetStore';
+import { useGoalStore } from '@/store/useGoalStore';
+import { startDerivedSync } from '@/store/sync';
 import { getPref } from '@/api/prefs';
 
 const db = openLegacyDatabase('dark-luxury.db');
@@ -83,6 +86,10 @@ export function useAppBootstrap() {
       if (lastRate && lastRate > 0) {
         useTransactionStore.setState({ currentExchangeRate: lastRate });
       }
+
+      useBudgetStore.getState().load();
+      useGoalStore.getState().fetchGoals();
+      startDerivedSync();
 
       setReady(true);
 

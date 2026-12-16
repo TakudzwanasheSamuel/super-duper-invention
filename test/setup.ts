@@ -22,6 +22,14 @@ jest.mock('@expo/vector-icons', () => {
   };
 });
 
+jest.mock('react-native-confetti-cannon', () => {
+  const React = require('react');
+  const { View } = require('react-native');
+  return function Confetti() {
+    return React.createElement(View, { testID: 'confetti' });
+  };
+});
+
 jest.mock('expo-haptics', () => ({
   impactAsync: jest.fn(() => Promise.resolve()),
   notificationAsync: jest.fn(() => Promise.resolve()),
