@@ -58,6 +58,19 @@ npx expo prebuild
 npx expo run:android
 ```
 
+## 🧪 Testing & CI
+
+```bash
+npm test            # Jest (jest-expo + React Native Testing Library)
+npm run typecheck   # tsc --noEmit
+npm run lint        # expo lint
+npm run test:ci     # what CI runs, with coverage
+```
+
+Store and migration tests run real SQL against an in-memory SQLite (`test/fakeSqlite.ts`, backed by sql.js), so they exercise the same queries the app runs on device.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs typecheck, lint and tests on every pull request and on `main`.
+
 ## 📂 Project Structure
 
 The project follows a standard React Native (Expo) structure:
