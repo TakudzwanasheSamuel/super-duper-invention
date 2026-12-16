@@ -25,7 +25,7 @@ export default function FinalizeScreen() {
           contentFit="contain"
         />
       </View>
-      <Text style={styles.title}>Let's build something</Text>
+      <Text style={styles.title}>Let&apos;s build something</Text>
       <ActivityIndicator size="large" color={Colors.accent.gold} />
     </View>
   );
