@@ -117,7 +117,7 @@ const seedCategories = () => {
  * Index 0 (target version 1) is the initial schema. Subsequent indexes are
  * incremental ALTER / CREATE statements.
  */
-const MIGRATIONS: ReadonlyArray<(tx: any) => void> = [
+const MIGRATIONS: readonly ((tx: any) => void)[] = [
   // v1 — initial schema
   (tx) => {
     tx.executeSql(

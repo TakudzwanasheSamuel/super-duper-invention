@@ -14,6 +14,7 @@ type State = {
 type Actions = {
   fetchSubscriptions: () => void;
   addSubscription: (subscription: Omit<SubscriptionRow, 'id'>) => void;
+  deleteSubscription: (id: number) => void;
   getMonthlyDigitalBurn: () => number;
   scheduleSubscriptionNotifications: () => Promise<void>;
 };
@@ -30,7 +31,10 @@ async function scheduleNotificationsSafely(subscriptions: SubscriptionRow[]) {
   let Constants: any;
   let Notifications: any;
   try {
+    // Lazy so Expo Go / tests never load the native module.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     Constants = require('expo-constants').default;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     Notifications = require('expo-notifications');
   } catch {
     // Modules not available in this build — silently skip.
@@ -56,7 +60,7 @@ async function scheduleNotificationsSafely(subscriptions: SubscriptionRow[]) {
         name: 'Subscription reminders',
         importance: Notifications.AndroidImportance?.DEFAULT ?? 3,
         vibrationPattern: [0, 250, 250, 250],
-        lightColor: '#D4AF37',
+        lightColor: '#FF6B4A',
       });
     }
 
@@ -69,6 +73,7 @@ async function scheduleNotificationsSafely(subscriptions: SubscriptionRow[]) {
         content: {
           title: 'Upcoming subscription',
           body: `${sub.service_name} renews today (${sub.currency} ${(sub.amount / 100).toFixed(2)}).`,
+          color: '#FF6B4A',
         },
         trigger: {
           day,
@@ -119,6 +124,15 @@ export const useSubscriptionStore = create<State & Actions>((set, get) => ({
           return true;
         }
       );
+    });
+  },
+
+  deleteSubscription: (id) => {
+    db.transaction(tx => {
+      tx.executeSql('DELETE FROM subscriptions WHERE id = ?', [id], () => {
+        get().fetchSubscriptions();
+        get().scheduleSubscriptionNotifications();
+      }, () => true);
     });
   },
 

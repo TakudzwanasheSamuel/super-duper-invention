@@ -1,6 +1,7 @@
 import { initDB, SCHEMA_VERSION } from '@/api/db';
 import { openLegacyDatabase, isReadStatement } from '@/api/sqliteCompat';
 import { getPref, setPref } from '@/api/prefs';
+import { expenseByDay, expenseByMonth, searchTransactions } from '@/api/queries';
 
 const db = openLegacyDatabase('dark-luxury.db');
 
@@ -140,7 +141,6 @@ describe('v4 payment-method migration', () => {
 });
 
 describe('insight queries', () => {
-  const { expenseByMonth, expenseByDay, searchTransactions } = require('@/api/queries');
   const insert = (type: string, amount: number, ts: number, note = '', method = 'cash', cat: number | null = 1) =>
     db.transaction(tx =>
       tx.executeSql(

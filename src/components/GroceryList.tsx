@@ -1,245 +1,205 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, Alert } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { makeStyles, useTheme } from '@/theme';
+import { AppText, Button, Chip, EmptyState, Sheet, TextField, useToast } from '@/components/ui';
 import { useGroceryStore } from '@/store/useGroceryStore';
+import { useTransactionStore } from '@/store/useTransactionStore';
 import { useUserStore } from '@/store/useUserStore';
-import { CheckBox } from 'react-native-elements';
-import { MaterialIcons } from '@expo/vector-icons';
-import { Colors, Fonts } from '@/constants/theme';
-import { GroceryItemRow } from '@/api/db';
+import { useRateStore } from '@/store/useRateStore';
+import { convertAmountCents, formatCurrency } from '@/utils/finance';
+import { entryToCents } from '@/features/quick-add/amountEntry';
+import { PAYMENT_METHOD_INFO, PAYMENT_METHODS, PaymentMethod } from '@/constants/paymentMethods';
+import type { GroceryItemRow } from '@/api/db';
 
+/**
+ * Your usual monthly shop. Tick items into the basket, then log the basket
+ * as one Groceries expense.
+ */
 export default function GroceryList() {
-  const {
-    groceryItems,
-    addGroceryItem,
-    updateGroceryItem,
-    deleteGroceryItem,
-    resetList,
-    finalizeShopping,
-  } = useGroceryStore();
-  const { primaryCurrency } = useUserStore();
+  const t = useTheme();
+  const styles = useStyles();
+  const toast = useToast();
+  const items = useGroceryStore(s => s.groceryItems);
+  const update = useGroceryStore(s => s.updateGroceryItem);
+  const addItem = useGroceryStore(s => s.addGroceryItem);
+  const reset = useGroceryStore(s => s.resetList);
+  const finalize = useGroceryStore(s => s.finalizeShopping);
+  const removeTx = useTransactionStore(s => s.deleteTransaction);
+  const primary = useUserStore(s => s.primaryCurrency);
+  const rate = useRateStore(s => s.lastRate) || 1;
+  const [editing, setEditing] = useState<GroceryItemRow | 'new' | null>(null);
+  const [method, setMethod] = useState<PaymentMethod>('cash');
 
-  const [newName, setNewName] = useState('');
-  const [newPrice, setNewPrice] = useState('');
-  const [addName, setAddName] = useState('');
-  const [addPrice, setAddPrice] = useState('');
+  const checked = items.filter(i => i.is_checked);
+  const basket = checked.reduce((a, i) => a + convertAmountCents(i.default_price, i.currency, primary, rate), 0);
 
-  const handlePriceUpdate = (item: GroceryItemRow) => {
-    Alert.alert(
-      'Update Template',
-      'Update template with this new price?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'OK',
-          onPress: () => {
-            const updatedItem = { ...item, default_price: Math.round(parseFloat(newPrice) * 100) };
-            updateGroceryItem(updatedItem);
-          },
-        },
-      ],
-    );
+  const toggle = (i: GroceryItemRow) => {
+    Haptics.selectionAsync();
+    update({ ...i, is_checked: !i.is_checked });
   };
 
-  const handleDelete = (item: GroceryItemRow) => {
-    Alert.alert(
-      'Delete item',
-      `Remove "${item.name}" from your list?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => deleteGroceryItem(item.id),
-        },
-      ],
-    );
-  };
-
-  const renderItem = ({ item }: { item: GroceryItemRow }) => (
-    <View style={styles.itemContainer}>
-      <CheckBox
-        checked={item.is_checked}
-        onPress={() => updateGroceryItem({ ...item, is_checked: !item.is_checked })}
-      />
-      <View style={styles.itemDetails}>
-        <TextInput
-          style={styles.itemName}
-          defaultValue={item.name}
-          onBlur={() => updateGroceryItem({ ...item, name: newName || item.name })}
-          onChangeText={setNewName}
-          placeholderTextColor={Colors.accent.blue}
-        />
-        <View style={styles.itemRight}>
-          <TextInput
-            style={styles.itemPrice}
-            defaultValue={(item.default_price / 100).toFixed(2)}
-            keyboardType="numeric"
-            onBlur={() => handlePriceUpdate(item)}
-            onChangeText={setNewPrice}
-            placeholderTextColor={Colors.accent.blue}
-          />
-          <Text style={styles.itemCurrency}>{item.currency}</Text>
-          <TouchableOpacity onPress={() => handleDelete(item)} style={styles.deleteButton}>
-            <MaterialIcons name="delete-outline" size={22} color="#DC2626" />
-          </TouchableOpacity>
-        </View>
-      </View>
-    </View>
-  );
-
-  const handleAddItem = () => {
-    const trimmed = addName.trim();
-    if (!trimmed) {
-      Alert.alert('Name required', 'Enter a grocery item name.');
-      return;
-    }
-    const price = parseFloat(addPrice) || 0;
-    addGroceryItem({
-      name: trimmed,
-      default_price: Math.round(price * 100),
-      currency: primaryCurrency,
+  const logBasket = () => {
+    const id = finalize({ method });
+    if (id == null) return;
+    toast.show({
+      message: `Logged ${formatCurrency(basket / 100, primary)} of groceries`,
+      action: { label: 'Undo', onPress: () => removeTx(id) },
     });
-    setAddName('');
-    setAddPrice('');
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.header}>Standard Monthly List</Text>
-
-      <View style={styles.addRow}>
-        <TextInput
-          style={styles.addInput}
-          placeholder="Item name"
-          placeholderTextColor={Colors.accent.blue}
-          value={addName}
-          onChangeText={setAddName}
-        />
-        <TextInput
-          style={[styles.addInput, { width: 80 }]}
-          placeholder="Price"
-          placeholderTextColor={Colors.accent.blue}
-          keyboardType="numeric"
-          value={addPrice}
-          onChangeText={setAddPrice}
-        />
-        <TouchableOpacity style={styles.addItemButton} onPress={handleAddItem}>
-          <Text style={styles.addItemButtonText}>+</Text>
-        </TouchableOpacity>
+    <View style={styles.wrap}>
+      <View style={styles.head}>
+        <AppText variant="caption" tone="muted">
+          {checked.length}/{items.length} in basket
+        </AppText>
+        <Button label="Add item" icon="add" size="sm" variant="secondary" onPress={() => setEditing('new')} />
       </View>
 
-      <FlatList
-        data={groceryItems}
-        renderItem={renderItem}
-        keyExtractor={(item) => item.id.toString()}
-        scrollEnabled={false}
-      />
-      <View style={styles.buttonContainer}>
-        <TouchableOpacity style={styles.button} onPress={resetList}>
-          <Text style={styles.buttonText}>Reset List</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.button} onPress={finalizeShopping}>
-          <Text style={styles.buttonText}>Finalize Shopping</Text>
-        </TouchableOpacity>
-      </View>
+      {items.length === 0 ? (
+        <EmptyState icon="basket-outline" title="Build your usual shop" message="Mealie-meal, cooking oil, bread... add them once and tick them off each month." />
+      ) : (
+        items.map(i => (
+          <View key={i.id} style={styles.row}>
+            <Pressable
+              testID={`grocery-${i.id}`}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: i.is_checked }}
+              accessibilityLabel={i.name}
+              onPress={() => toggle(i)}
+              style={styles.check}
+              hitSlop={8}
+            >
+              <View style={[styles.box, i.is_checked && { backgroundColor: t.colors.success, borderColor: t.colors.success }]}>
+                {i.is_checked ? <Ionicons name="checkmark" size={16} color={t.colors.textInverse} /> : null}
+              </View>
+              <AppText
+                variant="body"
+                numberOfLines={1}
+                style={[styles.flex, i.is_checked && { color: t.colors.textFaint, textDecorationLine: 'line-through' }]}
+              >
+                {i.name}
+              </AppText>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${i.name}`} onPress={() => setEditing(i)} hitSlop={6}>
+              <AppText variant="number" tone="muted">
+                {formatCurrency(i.default_price / 100, i.currency)}
+              </AppText>
+            </Pressable>
+          </View>
+        ))
+      )}
+
+      {checked.length > 0 ? (
+        <View style={styles.footer}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+            {PAYMENT_METHODS.map(m => (
+              <Chip
+                key={m}
+                label={PAYMENT_METHOD_INFO[m].label}
+                ionicon={PAYMENT_METHOD_INFO[m].icon}
+                selected={method === m}
+                onPress={() => setMethod(m)}
+              />
+            ))}
+          </ScrollView>
+          <Button
+            testID="log-basket"
+            label={`Log basket · ${formatCurrency(basket / 100, primary)}`}
+            icon="cart"
+            fullWidth
+            onPress={logBasket}
+          />
+          <Button label="Untick all" variant="ghost" size="sm" onPress={reset} />
+        </View>
+      ) : null}
+
+      <GroceryItemSheet item={editing} onClose={() => setEditing(null)} onCreate={addItem} />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  header: {
-    fontFamily: Fonts.heading,
-    fontSize: 24,
-    color: 'white',
-    textAlign: 'center',
-    marginVertical: 20,
-  },
-  itemContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.secondary,
-  },
-  itemDetails: {
-    flex: 1,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  itemName: {
-    color: 'white',
-    fontFamily: Fonts.body,
-    fontSize: 16,
-    flex: 1,
-  },
-  itemRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  itemPrice: {
-    color: 'white',
-    fontFamily: Fonts.body,
-    fontSize: 16,
-    minWidth: 60,
-    textAlign: 'right',
-  },
-  itemCurrency: {
-    color: '#9CA3AF',
-    fontFamily: Fonts.body,
-    fontSize: 12,
-  },
-  deleteButton: {
-    padding: 4,
-  },
-  addRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 12,
-  },
-  addInput: {
-    flex: 1,
-    backgroundColor: '#0A0A0A',
-    color: '#F9FAFB',
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: Colors.accent.blue,
-    fontFamily: Fonts.body,
-    fontSize: 14,
-  },
-  addItemButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: Colors.accent.gold,
+function GroceryItemSheet({
+  item,
+  onClose,
+  onCreate,
+}: {
+  item: GroceryItemRow | 'new' | null;
+  onClose: () => void;
+  onCreate: (i: Omit<GroceryItemRow, 'id' | 'is_checked'>) => void;
+}) {
+  const update = useGroceryStore(s => s.updateGroceryItem);
+  const remove = useGroceryStore(s => s.deleteGroceryItem);
+  const primary = useUserStore(s => s.primaryCurrency);
+  const existing = item && item !== 'new' ? item : null;
+  const [name, setName] = useState('');
+  const [price, setPrice] = useState('');
+  const [error, setError] = useState<string>();
+  const [lastKey, setLastKey] = useState<string | null>(null);
+
+  // Reset the form whenever a different item is opened.
+  const key = item === 'new' ? 'new' : existing ? String(existing.id) : null;
+  if (key !== lastKey) {
+    setLastKey(key);
+    setName(existing?.name ?? '');
+    setPrice(existing ? (existing.default_price / 100).toFixed(2) : '');
+    setError(undefined);
+  }
+
+  const save = () => {
+    if (!name.trim()) return setError('Enter an item name');
+    const cents = entryToCents(price.replace(/,/g, '').trim());
+    if (existing) update({ ...existing, name: name.trim(), default_price: cents });
+    else onCreate({ name: name.trim(), default_price: cents, currency: primary });
+    onClose();
+  };
+
+  return (
+    <Sheet
+      visible={item != null}
+      title={existing ? 'Edit item' : 'New item'}
+      onClose={onClose}
+      footer={
+        <>
+          <Button label={existing ? 'Save' : 'Add to list'} size="lg" fullWidth onPress={save} />
+          {existing ? (
+            <Button
+              label="Remove item"
+              variant="danger"
+              icon="trash-outline"
+              fullWidth
+              onPress={() => {
+                remove(existing.id);
+                onClose();
+              }}
+            />
+          ) : null}
+        </>
+      }
+    >
+      <TextField label="Item" placeholder="e.g. Mealie-meal 10kg" value={name} onChangeText={setName} error={error} maxLength={40} />
+      <TextField label={`Usual price (${existing?.currency ?? primary})`} placeholder="0.00" keyboardType="decimal-pad" value={price} onChangeText={setPrice} />
+    </Sheet>
+  );
+}
+
+const useStyles = makeStyles(t => ({
+  wrap: { gap: t.spacing.sm },
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: t.spacing.xs },
+  row: { flexDirection: 'row', alignItems: 'center', gap: t.spacing.md, paddingVertical: 6 },
+  check: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: t.spacing.md },
+  box: {
+    width: 22,
+    height: 22,
+    borderRadius: 7,
+    borderWidth: 2,
+    borderColor: t.colors.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  addItemButtonText: {
-    fontSize: 20,
-    color: '#0B1120',
-    fontWeight: '700',
-  },
-  buttonContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    marginVertical: 20,
-  },
-  button: {
-    backgroundColor: Colors.secondary,
-    padding: 15,
-    borderRadius: 10,
-  },
-  buttonText: {
-    color: 'white',
-    fontFamily: Fonts.heading,
-    fontSize: 16,
-  },
-});
+  flex: { flex: 1 },
+  footer: { gap: t.spacing.sm, marginTop: t.spacing.sm },
+  chips: { gap: 8 },
+}));

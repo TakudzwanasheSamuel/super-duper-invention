@@ -11,3 +11,4 @@ export * from './usePressScale';
 export * from './TextField';
 export * from './Progress';
 export * from './AmountSheet';
+export * from './Sheet';

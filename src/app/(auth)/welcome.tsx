@@ -1,108 +1,51 @@
-import { useState, useEffect } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity } from 'react-native';
-import { Image } from 'expo-image';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'expo-router';
+import { Button, TextField } from '@/components/ui';
+import { OnboardingLayout } from '@/components/onboarding/OnboardingLayout';
 import { useUserStore } from '@/store/useUserStore';
-import { Colors, Fonts } from '@/constants/theme';
-import { openLegacyDatabase } from '@/api/sqliteCompat';
+import { typed, upsertUser } from '@/features/onboarding';
 
-const db = openLegacyDatabase('dark-luxury.db');
+const PROMPT = 'What should we call you?';
 
 export default function WelcomeScreen() {
-  const [name, setName] = useState('');
-  const [typedText, setTypedText] = useState('');
   const router = useRouter();
-  const { setUserName } = useUserStore();
-  const fullText = 'What should we call you?';
+  const setUserName = useUserStore(s => s.setUserName);
+  const [name, setName] = useState('');
+  const [progress, setProgress] = useState(0);
 
   useEffect(() => {
-    let index = 0;
-    const interval = setInterval(() => {
-      setTypedText((prev) => prev + fullText[index]);
-      index++;
-      if (index === fullText.length - 1) {
-        clearInterval(interval);
-      }
-    }, 100);
-    return () => clearInterval(interval);
+    const id = setInterval(() => setProgress(p => (p >= PROMPT.length ? p : p + 1)), 55);
+    return () => clearInterval(id);
   }, []);
 
-  const handleContinue = () => {
-    if (name.trim()) {
-      setUserName(name);
-      db.transaction(tx => {
-        tx.executeSql('INSERT INTO users (userName, primaryCurrency) VALUES (?, ?)', [name, 'USD']);
-      });
-      router.push('/(auth)/currency');
-    }
+  const next = () => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setUserName(trimmed);
+    upsertUser({ userName: trimmed });
+    router.push('/(auth)/currency');
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.logoContainer}>
-        <Image
-          source={require('../../../assets/images/logo.png')}
-          style={styles.logo}
-          contentFit="contain"
-        />
-      </View>
-      <Text style={styles.title}>{typedText}</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="Your Name"
-        placeholderTextColor={Colors.secondary}
+    <OnboardingLayout
+      step={1}
+      title="Mhoro! Welcome 👋"
+      subtitle="Track every dollar and ZiG in seconds, and see where your money goes."
+      footer={<Button label="Continue" size="lg" fullWidth disabled={!name.trim()} onPress={next} />}
+    >
+      <TextField
+        label={typed(PROMPT, progress) || ' '}
+        testID="name-input"
+        accessibilityLabel={PROMPT}
+        placeholder="Your first name"
         value={name}
         onChangeText={setName}
+        autoCapitalize="words"
+        autoComplete="name"
+        returnKeyType="next"
+        onSubmitEditing={next}
+        maxLength={30}
       />
-      <TouchableOpacity style={styles.button} onPress={handleContinue}>
-        <Text style={styles.buttonText}>Continue</Text>
-      </TouchableOpacity>
-    </View>
+    </OnboardingLayout>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logoContainer: {
-    alignItems: 'center',
-    marginBottom: 32,
-  },
-  logo: {
-    width: 160,
-    height: 160,
-  },
-  title: {
-    fontFamily: Fonts.heading,
-    fontSize: 36,
-    color: 'white',
-    marginBottom: 40,
-  },
-  input: {
-    fontFamily: Fonts.body,
-    fontSize: 18,
-    color: '#000000',
-    backgroundColor: '#FFFFFF',
-    width: '80%',
-    padding: 15,
-    borderRadius: 10,
-    marginBottom: 20,
-    textAlign: 'center',
-    borderWidth: 2,
-    borderColor: Colors.accent.gold,
-  },
-  button: {
-    backgroundColor: Colors.accent.gold,
-    padding: 15,
-    borderRadius: 10,
-  },
-  buttonText: {
-    fontFamily: Fonts.heading,
-    fontSize: 18,
-    color: Colors.background,
-  },
-});
