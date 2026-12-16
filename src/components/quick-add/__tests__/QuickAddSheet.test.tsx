@@ -40,7 +40,7 @@ describe('QuickAddSheet', () => {
 
     fireEvent.press(screen.getByTestId(`category-${categoryId('Transport')}`));
     fireEvent.press(screen.getByTestId('method-ecocash'));
-    fireEvent.press(screen.getByText('+ Add a note'));
+    fireEvent.press(screen.getByTestId('add-note'));
     fireEvent.changeText(screen.getByTestId('note-input'), 'Kombi to town');
     fireEvent.press(screen.getByTestId('save-transaction'));
 
@@ -129,5 +129,54 @@ describe('QuickAddSheet', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Close quick add' }));
     fireEvent.press(screen.getByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('QuickAddSheet dates and repeats', () => {
+  it('backdates to yesterday or further, keeping the time of day', () => {
+    renderWithProviders(<QuickAddSheet onClose={jest.fn()} />);
+    press('3');
+    fireEvent.press(screen.getByTestId('date-yesterday'));
+    fireEvent.press(screen.getByTestId('save-transaction'));
+    const [tx] = useTransactionStore.getState().transactions;
+    const d = new Date(tx.timestamp);
+    const y = new Date();
+    y.setDate(y.getDate() - 1);
+    expect(d.toDateString()).toBe(y.toDateString());
+    expect(screen.getByText(/· yesterday$/)).toBeTruthy();
+  });
+
+  it('steps back through earlier days', () => {
+    renderWithProviders(<QuickAddSheet onClose={jest.fn()} />);
+    fireEvent.press(screen.getByTestId('date-earlier'));
+    fireEvent.press(screen.getByRole('button', { name: 'Earlier day' }));
+    const d = new Date();
+    d.setDate(d.getDate() - 3);
+    expect(screen.getByTestId('date-label')).toHaveTextContent(new RegExp(`^\\w{3} ${d.getDate()} `));
+    fireEvent.press(screen.getByRole('button', { name: 'Later day' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Later day' }));
+    expect(screen.getByTestId('date-yesterday')).toBeSelected();
+  });
+
+  it('offers repeated spends and fills the draft in one tap', () => {
+    const add = (note: string, amount: number) =>
+      useTransactionStore.getState().addTransaction({
+        type: 'expense', amount, currency: 'USD', rate: 1, category_id: categoryId('Transport'),
+        note, payment_method: 'cash', timestamp: Date.now() - 864e5,
+      });
+    add('Kombi', 150);
+    add('Kombi', 150);
+    add('Bread', 100);
+    add('Transfer fee', 40);
+
+    renderWithProviders(<QuickAddSheet onClose={jest.fn()} />);
+    expect(screen.getByTestId('repeat-0')).toHaveTextContent('↺ Kombi · $1.50');
+    expect(screen.queryByText(/Transfer fee/)).toBeNull();
+    fireEvent.press(screen.getByTestId('repeat-0'));
+    expect(screen.getByTestId('amount-display')).toHaveTextContent('$1.50');
+    expect(screen.getByTestId('note-input').props.value).toBe('Kombi');
+    expect(screen.queryByTestId('repeat-0')).toBeNull();
+    fireEvent.press(screen.getByTestId('save-transaction'));
+    expect(useTransactionStore.getState().transactions.filter(t => t.note === 'Kombi')).toHaveLength(3);
   });
 });

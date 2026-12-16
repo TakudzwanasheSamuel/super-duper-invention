@@ -150,3 +150,33 @@ export function searchTransactions(q: TransactionQuery) {
     params,
   );
 }
+
+export type Suggestion = {
+  type: 'income' | 'expense';
+  amount: number;
+  currency: Currency;
+  category_id: number | null;
+  note: string;
+  wallet_id: number | null;
+  payment_method: string;
+  uses: number;
+  last: number;
+};
+
+/**
+ * Spends you repeat (same note, category and amount), most frequent first.
+ * Powers one-tap "same again" in Quick Add. Ignores transfer fees and goal
+ * top-ups, which the app logs for you.
+ */
+export function frequentTransactions(since: number, limit = 6): Suggestion[] {
+  return all<Suggestion>(
+    `SELECT type, amount, currency, category_id, TRIM(COALESCE(note, '')) AS note,
+            wallet_id, payment_method, COUNT(*) AS uses, MAX(timestamp) AS last
+     FROM transactions
+     WHERE timestamp >= ? AND note NOT IN ('Transfer fee') AND note NOT LIKE 'Saved for %'
+     GROUP BY type, LOWER(TRIM(COALESCE(note, ''))), category_id, amount, currency
+     ORDER BY uses DESC, last DESC
+     LIMIT ?`,
+    [since, limit],
+  );
+}

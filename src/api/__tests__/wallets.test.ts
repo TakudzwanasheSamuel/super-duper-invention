@@ -139,3 +139,24 @@ describe('transfers', () => {
     expect(imtt(125)).toBe(3);
   });
 });
+
+describe('frequentTransactions', () => {
+  const { frequentTransactions } = jest.requireActual('@/api/queries');
+  beforeEach(() => initDB());
+  it('ranks repeats and skips app-generated rows and old ones', () => {
+    const ins = (note: string, amount: number, ts: number) =>
+      run("INSERT INTO transactions (type, amount, currency, rate, payment_method, timestamp, note) VALUES ('expense', ?, 'USD', 1, 'cash', ?, ?)", [amount, ts, note]);
+    const now = Date.now();
+    ins('Kombi', 150, now - 1000);
+    ins(' kombi ', 150, now - 2000);
+    ins('Bread', 100, now - 500);
+    ins('Saved for Phone', 5000, now);
+    ins('Transfer fee', 40, now);
+    ins('Rent', 25000, now - 90 * 864e5);
+    const out = frequentTransactions(now - 60 * 864e5);
+    expect(out.map((s: any) => [s.note, s.uses])).toEqual([
+      ['Kombi', 2],
+      ['Bread', 1],
+    ]);
+  });
+});

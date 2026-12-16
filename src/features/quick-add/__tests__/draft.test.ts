@@ -102,3 +102,22 @@ describe('memory', () => {
     expect(loadMemory('USD')).toMatchObject({ currency: 'USD', method: 'cash' });
   });
 });
+
+describe('dateFor & applySuggestion', () => {
+  const { dateFor, applySuggestion } = jest.requireActual('../draft');
+  it('moves back whole days keeping the time', () => {
+    const now = new Date(2027, 0, 1, 14, 5).getTime();
+    const d = new Date(dateFor(1, now));
+    expect([d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()]).toEqual([2026, 11, 31, 14, 5]);
+    expect(dateFor(-3, now)).toBe(now);
+  });
+
+  it('fills a draft from a suggestion', () => {
+    const next = applySuggestion(draft({ type: 'income' }), {
+      type: 'expense', amount: 150, currency: 'ZiG', category_id: 2, note: 'Kombi', wallet_id: 4, payment_method: 'cash',
+    });
+    expect(next).toMatchObject({ type: 'expense', entry: '1.50', currency: 'ZiG', categoryId: 2, note: 'Kombi', walletId: 4, method: 'cash' });
+    expect(applySuggestion(draft(), { type: 'expense', amount: 300, currency: 'USD', category_id: null, note: '', wallet_id: null, payment_method: 'x' }))
+      .toMatchObject({ entry: '3', method: 'ecocash', walletId: undefined });
+  });
+});

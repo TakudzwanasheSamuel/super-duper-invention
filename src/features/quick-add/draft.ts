@@ -15,6 +15,8 @@ export type QuickAddDraft = {
   walletId?: number | null;
   categoryId: number | null;
   note: string;
+  /** 0 = today, 1 = yesterday... Keeps the current time of day. */
+  daysAgo?: number;
   /** Override for this entry only; falls back to the stored rate. */
   rate: number | null;
 };
@@ -49,7 +51,7 @@ export function buildTransaction(
     note: d.note.trim(),
     payment_method: d.method,
     wallet_id: d.walletId ?? undefined,
-    timestamp: ctx.now ?? Date.now(),
+    timestamp: dateFor(d.daysAgo ?? 0, ctx.now ?? Date.now()),
   };
 }
 
@@ -110,4 +112,35 @@ export function rememberDraft(
   };
   setPref(PREF_KEY, JSON.stringify(next));
   return next;
+}
+
+/** `now` moved back by whole days, keeping the time of day. */
+export function dateFor(daysAgo: number, now: number = Date.now()): number {
+  const d = new Date(now);
+  d.setDate(d.getDate() - Math.max(0, Math.floor(daysAgo)));
+  return d.getTime();
+}
+
+export type SuggestionLike = {
+  type: TxType;
+  amount: number;
+  currency: Currency;
+  category_id: number | null;
+  note: string;
+  wallet_id: number | null;
+  payment_method: string;
+};
+
+/** Fill a draft from a repeated spend; the user still taps Log to save it. */
+export function applySuggestion(d: QuickAddDraft, s: SuggestionLike): QuickAddDraft {
+  return {
+    ...d,
+    type: s.type,
+    entry: (s.amount / 100).toFixed(2).replace(/\.00$/, ''),
+    currency: s.currency,
+    categoryId: s.category_id,
+    note: s.note,
+    walletId: s.wallet_id ?? undefined,
+    method: isPaymentMethod(s.payment_method) ? s.payment_method : d.method,
+  };
 }

@@ -26,7 +26,9 @@ import {
 import { Numpad } from './Numpad';
 import { applyKey, entryToCents, formatEntry, NumpadKey } from '@/features/quick-add/amountEntry';
 import {
+  applySuggestion,
   buildTransaction,
+  dateFor,
   Currency,
   loadMemory,
   QuickAddDraft,
@@ -41,6 +43,8 @@ import { useRateStore } from '@/store/useRateStore';
 import { useUserStore } from '@/store/useUserStore';
 import { useWalletStore } from '@/store/useWalletStore';
 import { convertAmountCents, formatCurrency } from '@/utils/finance';
+import { frequentTransactions, Suggestion } from '@/api/queries';
+import { MONTHS_SHORT, WEEKDAYS_SHORT } from '@/utils/dates';
 
 const TYPE_SEGMENTS = [
   { value: 'expense' as const, label: 'Expense' },
@@ -73,6 +77,8 @@ export function QuickAddSheet({ onClose }: { onClose: () => void }) {
     rate: null,
   }));
   const [showNote, setShowNote] = useState(false);
+  // Repeated spends from the last 60 days, for one-tap "same again".
+  const [suggestions] = useState<Suggestion[]>(() => frequentTransactions(Date.now() - 60 * 864e5));
 
   const ofType = useMemo(() => categories.filter(c => c.type === draft.type), [categories, draft.type]);
   const cents = entryToCents(draft.entry);
@@ -153,11 +159,18 @@ export function QuickAddSheet({ onClose }: { onClose: () => void }) {
     const catName = categories.find(c => c.id === row.category_id)?.name;
     const amountLabel = formatCurrency(row.amount / 100, row.currency);
     toast.show({
-      message: `${draft.type === 'income' ? 'Added' : 'Logged'} ${amountLabel}${catName ? ` · ${catName}` : ''}`,
+      message: `${draft.type === 'income' ? 'Added' : 'Logged'} ${amountLabel}${catName ? ` · ${catName}` : ''}${
+        days === 1 ? ' · yesterday' : days > 1 ? ` · ${dayLabel}` : ''
+      }`,
       action: id != null ? { label: 'Undo', onPress: () => deleteTransaction(id) } : undefined,
     });
     onClose();
   };
+
+  const days = draft.daysAgo ?? 0;
+  const setDays = (n: number) => setDraft(d => ({ ...d, daysAgo: Math.max(0, Math.min(365, n)) }));
+  const picked = new Date(dateFor(days));
+  const dayLabel = `${WEEKDAYS_SHORT[picked.getDay()]} ${picked.getDate()} ${MONTHS_SHORT[picked.getMonth()]}`;
 
   const walletsInCurrency = wallets.filter(w => w.currency === draft.currency);
   // A remembered wallet only counts if it is still active and in this currency.
@@ -205,6 +218,33 @@ export function QuickAddSheet({ onClose }: { onClose: () => void }) {
             </View>
           </View>
         </GestureDetector>
+
+        {!draft.entry && suggestions.some(sg => sg.type === draft.type) ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chips}
+            keyboardShouldPersistTaps="handled"
+            accessibilityLabel="Repeat a recent spend"
+          >
+            {suggestions
+              .filter(sg => sg.type === draft.type)
+              .map((sg, i) => {
+                const label = sg.note || categories.find(c => c.id === sg.category_id)?.name || 'Repeat';
+                return (
+                  <Chip
+                    key={i}
+                    testID={`repeat-${i}`}
+                    label={`↺ ${label} · ${formatCurrency(sg.amount / 100, sg.currency)}`}
+                    onPress={() => {
+                      setDraft(d => applySuggestion(d, sg));
+                      if (sg.note) setShowNote(true);
+                    }}
+                  />
+                );
+              })}
+          </ScrollView>
+        ) : null}
 
         {/* Amount */}
         <View style={styles.amountBlock}>
@@ -301,6 +341,28 @@ export function QuickAddSheet({ onClose }: { onClose: () => void }) {
           ))}
         </ScrollView>
 
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chips}
+          keyboardShouldPersistTaps="handled"
+        >
+          <Chip testID="date-today" label="Today" selected={days === 0} onPress={() => setDays(0)} />
+          <Chip testID="date-yesterday" label="Yesterday" selected={days === 1} onPress={() => setDays(1)} />
+          {days >= 2 ? (
+            <View style={styles.stepper}>
+              <IconButton icon="chevron-back" label="Earlier day" size={32} onPress={() => setDays(days + 1)} />
+              <AppText variant="caption" testID="date-label">
+                {dayLabel}
+              </AppText>
+              <IconButton icon="chevron-forward" label="Later day" size={32} onPress={() => setDays(days - 1)} />
+            </View>
+          ) : (
+            <Chip testID="date-earlier" label="Earlier…" onPress={() => setDays(2)} />
+          )}
+          {!showNote ? <Chip testID="add-note" label="+ Note" onPress={() => setShowNote(true)} /> : null}
+        </ScrollView>
+
         {showNote ? (
           <View style={styles.pad}>
             <TextField
@@ -308,23 +370,12 @@ export function QuickAddSheet({ onClose }: { onClose: () => void }) {
               placeholder="What was it for?"
               value={draft.note}
               onChangeText={note => setDraft(d => ({ ...d, note }))}
-              autoFocus
+              autoFocus={!draft.note}
               returnKeyType="done"
               maxLength={80}
             />
           </View>
-        ) : (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setShowNote(true)}
-            style={styles.addNote}
-            hitSlop={6}
-          >
-            <AppText variant="caption" tone="primary">
-              + Add a note
-            </AppText>
-          </Pressable>
-        )}
+        ) : null}
 
         <View style={styles.pad}>
           <Numpad onKey={onKey} />
@@ -382,7 +433,14 @@ const useStyles = makeStyles(t => ({
     borderWidth: 1,
   },
   chips: { gap: 8, paddingHorizontal: t.spacing.xl },
-  addNote: { alignSelf: 'center', paddingVertical: 2 },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: t.radius.pill,
+    backgroundColor: t.colors.primarySoft,
+    paddingHorizontal: 2,
+  },
   pad: { paddingHorizontal: t.spacing.xl },
   save: { marginTop: t.spacing.md },
 }));
