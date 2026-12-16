@@ -9,7 +9,7 @@ import { AmountText, AppText, CurrencyBadge } from '@/components/ui';
 import { useBudgetStore } from '@/store/useBudgetStore';
 import { useRateStore } from '@/store/useRateStore';
 import { useUserStore } from '@/store/useUserStore';
-import { convertAmountCents } from '@/utils/finance';
+import { convertAmountCents, formatCurrency } from '@/utils/finance';
 
 type Currency = 'USD' | 'ZiG';
 
@@ -24,6 +24,7 @@ export function BalanceCard() {
   const hide = useUserStore(s => s.hideAmounts);
   const rate = useRateStore(s => s.lastRate) || 1;
   const balance = useBudgetStore(s => s.balance);
+  const holdings = useBudgetStore(s => s.holdings);
   const income = useBudgetStore(s => s.monthIncome);
   const spent = useBudgetStore(s => s.monthSpent);
   const saved = useBudgetStore(s => s.monthSaved);
@@ -76,8 +77,10 @@ export function BalanceCard() {
             tone={balance < 0 ? 'danger' : 'default'}
             masked={hide}
           />
-          <AppText variant="caption" tone="faint">
-            1 USD = {rate.toFixed(2)} ZiG
+          <AppText variant="caption" tone="faint" testID="holdings">
+            {hide
+              ? 'Amounts hidden'
+              : `${formatCurrency(holdings.USD / 100, 'USD')} + ${formatCurrency(holdings.ZiG / 100, 'ZiG')} · 1 USD = ${rate.toFixed(2)} ZiG`}
           </AppText>
 
           <View style={styles.stats}>

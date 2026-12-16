@@ -71,6 +71,7 @@ describe('v4 payment-method migration', () => {
   it('keeps existing rows when upgrading from v3 and accepts mobile money', () => {
     // Build a v3 database by hand: old CHECK constraint with only card/cash.
     db.transaction(tx => {
+      tx.executeSql('CREATE TABLE users (id INTEGER PRIMARY KEY NOT NULL, userName TEXT NOT NULL, primaryCurrency TEXT NOT NULL)');
       tx.executeSql(
         `CREATE TABLE categories (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, icon_name TEXT, type TEXT NOT NULL)`,
       );
@@ -101,7 +102,7 @@ describe('v4 payment-method migration', () => {
       ),
     );
     expect(query("SELECT COUNT(*) AS n FROM transactions WHERE payment_method = 'ecocash'")[0].n).toBe(1);
-    expect(query("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'transactions'").length).toBe(2);
+    expect(query("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'transactions'").length).toBe(3);
   });
 
   it('rejects unknown payment methods', () => {

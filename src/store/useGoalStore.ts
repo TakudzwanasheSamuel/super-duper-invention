@@ -4,6 +4,7 @@ import { GoalRow } from '@/api/db';
 import { useCategoryStore } from './useCategoryStore';
 import { useRateStore } from './useRateStore';
 import { useTransactionStore } from './useTransactionStore';
+import { listWallets } from '@/api/wallets';
 
 const db = openLegacyDatabase('dark-luxury.db');
 
@@ -93,6 +94,8 @@ export const useGoalStore = create<State & Actions>((set, get) => ({
       tx.executeSql('UPDATE goals SET saved_cents = ? WHERE id = ?', [saved, id], undefined, () => true);
     });
     if (opts?.logTransaction && cents > 0) {
+      // Money comes out of your most-used wallet in the goal's currency.
+      const source = listWallets().find(w => w.currency === goal.currency);
       useTransactionStore.getState().addTransaction({
         type: 'expense',
         amount: cents,
@@ -100,7 +103,8 @@ export const useGoalStore = create<State & Actions>((set, get) => ({
         rate: useRateStore.getState().lastRate || 1,
         category_id: ensureSavingsCategoryId(),
         note: `Saved for ${goal.name}`,
-        payment_method: 'bank',
+        payment_method: source?.method ?? 'cash',
+        wallet_id: source?.id,
         timestamp: Date.now(),
       });
     }

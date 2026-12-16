@@ -5,10 +5,12 @@ import { Screen } from '@/components/ui';
 import { HomeHeader } from '@/components/home/HomeHeader';
 import { BalanceCard } from '@/components/home/BalanceCard';
 import { SafeToSpendCard } from '@/components/home/SafeToSpendCard';
+import { WalletsStrip } from '@/components/wallets/Wallets';
 import { BudgetPeek } from '@/components/home/BudgetPeek';
 import { ActivityFeed } from '@/components/home/ActivityFeed';
 import { useTransactionStore } from '@/store/useTransactionStore';
 import { useBudgetStore } from '@/store/useBudgetStore';
+import { useWalletStore } from '@/store/useWalletStore';
 import { useTheme } from '@/theme';
 
 const enter = (i: number) => FadeInDown.delay(60 * i).springify().damping(18);
@@ -21,6 +23,7 @@ export default function HomeScreen() {
     setRefreshing(true);
     useTransactionStore.getState().fetchTransactions();
     useBudgetStore.getState().refresh();
+    useWalletStore.getState().fetch();
     setRefreshing(false);
   }, []);
 
@@ -35,6 +38,9 @@ export default function HomeScreen() {
       </Animated.View>
       <Animated.View entering={enter(1)}>
         <BalanceCard />
+      </Animated.View>
+      <Animated.View entering={enter(2)}>
+        <WalletsStrip />
       </Animated.View>
       <Animated.View entering={enter(2)}>
         <SafeToSpendCard />

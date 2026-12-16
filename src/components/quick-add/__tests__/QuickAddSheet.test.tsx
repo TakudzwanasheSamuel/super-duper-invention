@@ -6,6 +6,9 @@ import { useCategoryStore } from '@/store/useCategoryStore';
 import { useTransactionStore } from '@/store/useTransactionStore';
 import { useRateStore } from '@/store/useRateStore';
 import { useUserStore } from '@/store/useUserStore';
+import { useWalletStore } from '@/store/useWalletStore';
+import { createWallet } from '@/api/wallets';
+import { startDerivedSync, stopDerivedSync } from '@/store/sync';
 import * as Haptics from 'expo-haptics';
 
 function press(...keys: string[]) {
@@ -19,6 +22,7 @@ beforeEach(() => {
   useRateStore.setState({ lastRate: 25 });
   useTransactionStore.setState({ transactions: [], currentExchangeRate: 25, paymentMethodFilter: 'all' });
   useCategoryStore.getState().fetchCategories();
+  useWalletStore.getState().fetch();
 });
 
 afterEach(() => jest.useRealTimers());
@@ -66,6 +70,27 @@ describe('QuickAddSheet', () => {
     expect(Haptics.notificationAsync).toHaveBeenCalledWith('error');
   });
 
+  it('picks a wallet, shows its balance and books the transaction to it', () => {
+    const eco = createWallet({ name: 'EcoCash', method: 'ecocash', currency: 'USD', opening_cents: 2000 });
+    useWalletStore.getState().fetch();
+    startDerivedSync();
+    renderWithProviders(<QuickAddSheet onClose={jest.fn()} />);
+    expect(screen.getByTestId(`wallet-${eco}`)).toHaveTextContent('EcoCash · $20.00');
+    expect(screen.queryByTestId('method-ecocash')).toBeNull();
+    fireEvent.press(screen.getByTestId(`wallet-${eco}`));
+    press('5');
+    fireEvent.press(screen.getByTestId('save-transaction'));
+    expect(useTransactionStore.getState().transactions[0]).toMatchObject({ wallet_id: eco, payment_method: 'ecocash' });
+    expect(useWalletStore.getState().wallets.find(w => w.id === eco)?.balance).toBe(1500);
+    stopDerivedSync();
+  });
+
+  it('defaults to the cash wallet for a first-time user', () => {
+    renderWithProviders(<QuickAddSheet onClose={jest.fn()} />);
+    const cash = useWalletStore.getState().wallets.find(w => w.method === 'cash')!;
+    expect(screen.getByTestId(`wallet-${cash.id}`)).toBeSelected();
+  });
+
   it('switches to income in ZiG and remembers choices next time', () => {
     const { unmount } = renderWithProviders(<QuickAddSheet onClose={jest.fn()} />);
     fireEvent.press(screen.getByRole('tab', { name: 'Income' }));
@@ -84,9 +109,11 @@ describe('QuickAddSheet', () => {
     act(() => jest.runOnlyPendingTimers());
     unmount();
 
+    useWalletStore.getState().fetch();
     renderWithProviders(<QuickAddSheet onClose={jest.fn()} />);
     expect(screen.getByTestId('currency-toggle')).toHaveTextContent(/ZiG/);
-    expect(screen.getByTestId('method-bank')).toBeSelected();
+    const bank = useWalletStore.getState().wallets.find(w => w.method === 'bank' && w.currency === 'ZiG')!;
+    expect(screen.getByTestId(`wallet-${bank.id}`)).toBeSelected();
   });
 
   it('long-pressing delete clears the amount', () => {

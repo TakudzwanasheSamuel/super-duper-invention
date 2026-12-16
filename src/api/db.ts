@@ -18,6 +18,11 @@ export interface TransactionRow {
   category_id: number | null;
   note: string;
   payment_method: PaymentMethod;
+  /**
+   * Wallet the money moved in/out of. Optional on insert: the transaction
+   * store resolves it from payment method + currency when omitted.
+   */
+  wallet_id?: number | null;
   timestamp: number;
 }
 
@@ -66,6 +71,27 @@ export interface GoalRow {
   currency: 'USD' | 'ZiG';
   deadline: number | null;
   created_at: number;
+}
+
+export interface WalletRow {
+  id: number;
+  name: string;
+  method: PaymentMethod;
+  currency: 'USD' | 'ZiG';
+  opening_cents: number;
+  archived: number;
+  created_at: number;
+}
+
+export interface TransferRow {
+  id: number;
+  from_wallet: number;
+  to_wallet: number;
+  amount_from: number;
+  amount_to: number;
+  fee_tx_id: number | null;
+  note: string;
+  timestamp: number;
 }
 
 export interface SavingsGoalRow {
@@ -252,7 +278,64 @@ const MIGRATIONS: readonly ((tx: any) => void)[] = [
       );`
     );
   },
+
+  // v6 — wallets (where money sits, one currency each) and transfers between
+  // them. Existing transactions are assigned to a wallet per payment method +
+  // currency they used, so history keeps adding up.
+  (tx) => {
+    tx.executeSql(
+      `CREATE TABLE wallets (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        method TEXT NOT NULL CHECK(method IN ('cash', 'card', 'ecocash', 'innbucks', 'omari', 'bank')),
+        currency TEXT NOT NULL CHECK(currency IN ('USD', 'ZiG')),
+        opening_cents INTEGER NOT NULL DEFAULT 0,
+        archived INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+      );`
+    );
+    tx.executeSql('ALTER TABLE transactions ADD COLUMN wallet_id INTEGER REFERENCES wallets(id);');
+    tx.executeSql('CREATE INDEX IF NOT EXISTS idx_transactions_wallet ON transactions(wallet_id);');
+    tx.executeSql(
+      `CREATE TABLE transfers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        from_wallet INTEGER NOT NULL REFERENCES wallets(id),
+        to_wallet INTEGER NOT NULL REFERENCES wallets(id),
+        amount_from INTEGER NOT NULL CHECK(amount_from > 0),
+        amount_to INTEGER NOT NULL CHECK(amount_to > 0),
+        fee_tx_id INTEGER,
+        note TEXT NOT NULL DEFAULT '',
+        timestamp INTEGER NOT NULL,
+        CHECK(from_wallet <> to_wallet)
+      );`
+    );
+    tx.executeSql('CREATE INDEX IF NOT EXISTS idx_transfers_timestamp ON transfers(timestamp);');
+    tx.executeSql(
+      `INSERT INTO wallets (name, method, currency, created_at)
+       SELECT ${WALLET_LABEL_SQL('m')} || ' ' || currency, m, currency, CAST(strftime('%s','now') AS INTEGER) * 1000
+       FROM (SELECT DISTINCT COALESCE(payment_method, 'cash') AS m, currency FROM transactions)
+       ORDER BY m, currency;`
+    );
+    tx.executeSql(
+      `INSERT INTO wallets (name, method, currency, created_at)
+       SELECT 'Cash ' || c, 'cash', c, CAST(strftime('%s','now') AS INTEGER) * 1000
+       FROM (SELECT COALESCE((SELECT primaryCurrency FROM users ORDER BY id DESC LIMIT 1), 'USD') AS c)
+       WHERE NOT EXISTS (SELECT 1 FROM wallets WHERE method = 'cash' AND currency = c);`
+    );
+    tx.executeSql(
+      `UPDATE transactions SET wallet_id = (
+         SELECT w.id FROM wallets w
+         WHERE w.method = COALESCE(transactions.payment_method, 'cash') AND w.currency = transactions.currency
+       );`
+    );
+  },
 ];
+
+/** SQL CASE that turns a payment-method column into its display label. */
+function WALLET_LABEL_SQL(col: string) {
+  return `CASE ${col} WHEN 'cash' THEN 'Cash' WHEN 'card' THEN 'Card' WHEN 'ecocash' THEN 'EcoCash'
+    WHEN 'innbucks' THEN 'InnBucks' WHEN 'omari' THEN 'O''mari' ELSE 'Bank' END`;
+}
 
 /** Schema version the app expects after migrations (exported for tests). */
 export const SCHEMA_VERSION = MIGRATIONS.length;

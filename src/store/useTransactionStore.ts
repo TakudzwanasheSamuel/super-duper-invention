@@ -4,6 +4,7 @@ import { TransactionRow } from '@/api/db';
 import { useUserStore } from './useUserStore';
 import { PAYMENT_METHODS, PaymentMethod } from '@/constants/paymentMethods';
 import { convertAmountCents } from '@/utils/finance';
+import { resolveWalletId } from '@/api/wallets';
 
 const db = openLegacyDatabase('dark-luxury.db');
 
@@ -64,9 +65,11 @@ export const useTransactionStore = create<State & Actions>((set, get) => ({
 
   addTransaction: (transaction) => {
     let insertedId: number | null = null;
+    const walletId =
+      transaction.wallet_id ?? resolveWalletId(transaction.payment_method ?? 'cash', transaction.currency);
     db.transaction(tx => {
       tx.executeSql(
-        'INSERT INTO transactions (type, amount, currency, rate, category_id, note, payment_method, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO transactions (type, amount, currency, rate, category_id, note, payment_method, timestamp, wallet_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           transaction.type,
           transaction.amount,
@@ -76,6 +79,7 @@ export const useTransactionStore = create<State & Actions>((set, get) => ({
           transaction.note,
           transaction.payment_method,
           transaction.timestamp,
+          walletId,
         ],
         () => {
           tx.executeSql('SELECT last_insert_rowid() AS id', [], (_, { rows }) => {
@@ -93,9 +97,11 @@ export const useTransactionStore = create<State & Actions>((set, get) => ({
   },
 
   updateTransaction: (transaction) => {
+    const walletId =
+      transaction.wallet_id ?? resolveWalletId(transaction.payment_method ?? 'cash', transaction.currency);
     db.transaction(tx => {
       tx.executeSql(
-        'UPDATE transactions SET type=?, amount=?, currency=?, rate=?, category_id=?, note=?, payment_method=?, timestamp=? WHERE id=?',
+        'UPDATE transactions SET type=?, amount=?, currency=?, rate=?, category_id=?, note=?, payment_method=?, timestamp=?, wallet_id=? WHERE id=?',
         [
           transaction.type,
           transaction.amount,
@@ -105,6 +111,7 @@ export const useTransactionStore = create<State & Actions>((set, get) => ({
           transaction.note,
           transaction.payment_method,
           transaction.timestamp,
+          walletId,
           transaction.id,
         ],
         () => { get().fetchTransactions(); },

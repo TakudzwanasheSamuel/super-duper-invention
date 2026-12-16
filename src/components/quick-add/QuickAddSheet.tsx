@@ -39,6 +39,7 @@ import { useCategoryStore } from '@/store/useCategoryStore';
 import { useTransactionStore } from '@/store/useTransactionStore';
 import { useRateStore } from '@/store/useRateStore';
 import { useUserStore } from '@/store/useUserStore';
+import { useWalletStore } from '@/store/useWalletStore';
 import { convertAmountCents, formatCurrency } from '@/utils/finance';
 
 const TYPE_SEGMENTS = [
@@ -57,6 +58,7 @@ export function QuickAddSheet({ onClose }: { onClose: () => void }) {
   const deleteTransaction = useTransactionStore(s => s.deleteTransaction);
   const storedRate = useRateStore(s => s.lastRate);
   const primary = useUserStore(s => s.primaryCurrency);
+  const wallets = useWalletStore(s => s.wallets);
 
   const memory = useRef(loadMemory(primary));
   const [draft, setDraft] = useState<QuickAddDraft>(() => ({
@@ -64,6 +66,8 @@ export function QuickAddSheet({ onClose }: { onClose: () => void }) {
     type: 'expense',
     currency: memory.current.currency,
     method: memory.current.method,
+    // undefined = pick automatically; null = user chose a method with no wallet yet.
+    walletId: memory.current.wallets[memory.current.currency] ?? undefined,
     categoryId: memory.current.expenseCategoryId,
     note: '',
     rate: null,
@@ -117,7 +121,13 @@ export function QuickAddSheet({ onClose }: { onClose: () => void }) {
 
   const toggleCurrency = () => {
     Haptics.selectionAsync();
-    setDraft(d => ({ ...d, currency: d.currency === 'USD' ? 'ZiG' : 'USD' }));
+    setDraft(d => {
+      const currency: Currency = d.currency === 'USD' ? 'ZiG' : 'USD';
+      const remembered = wallets.find(w => w.id === memory.current.wallets[currency]);
+      return remembered
+        ? { ...d, currency, walletId: remembered.id, method: remembered.method }
+        : { ...d, currency, walletId: undefined };
+    });
   };
 
   const save = () => {
@@ -131,9 +141,14 @@ export function QuickAddSheet({ onClose }: { onClose: () => void }) {
       );
       return;
     }
-    const row = buildTransaction(draft, { categories, storedRate: rate });
+    const chosen = wallets.find(w => w.id === selectedWalletId);
+    const row = buildTransaction(
+      { ...draft, walletId: chosen?.id ?? null, method: chosen?.method ?? draft.method },
+      { categories, storedRate: rate },
+    );
     const id = addTransaction(row);
-    memory.current = rememberDraft(draft, row.category_id, memory.current);
+    const savedWallet = id != null ? useTransactionStore.getState().transactions.find(t => t.id === id)?.wallet_id : null;
+    memory.current = rememberDraft(draft, row.category_id, memory.current, savedWallet ?? null);
 
     const catName = categories.find(c => c.id === row.category_id)?.name;
     const amountLabel = formatCurrency(row.amount / 100, row.currency);
@@ -143,6 +158,15 @@ export function QuickAddSheet({ onClose }: { onClose: () => void }) {
     });
     onClose();
   };
+
+  const walletsInCurrency = wallets.filter(w => w.currency === draft.currency);
+  // A remembered wallet only counts if it is still active and in this currency.
+  const selectedWalletId =
+    draft.walletId === null
+      ? null
+      : walletsInCurrency.some(w => w.id === draft.walletId)
+        ? (draft.walletId as number)
+        : walletsInCurrency.find(w => w.method === draft.method)?.id ?? walletsInCurrency[0]?.id ?? null;
 
   const selectedCategoryId =
     draft.categoryId != null && ofType.some(c => c.id === draft.categoryId)
@@ -253,15 +277,26 @@ export function QuickAddSheet({ onClose }: { onClose: () => void }) {
           contentContainerStyle={styles.chips}
           keyboardShouldPersistTaps="handled"
         >
-          {PAYMENT_METHODS.map(m => (
+          {walletsInCurrency.map(w => (
+            <Chip
+              key={`w${w.id}`}
+              testID={`wallet-${w.id}`}
+              label={`${w.name} · ${formatCurrency(w.balance / 100, w.currency)}`}
+              ionicon={PAYMENT_METHOD_INFO[w.method].icon}
+              accent={t.colors.info}
+              selected={selectedWalletId === w.id}
+              onPress={() => setDraft(d => ({ ...d, walletId: w.id, method: w.method }))}
+            />
+          ))}
+          {PAYMENT_METHODS.filter(m => !walletsInCurrency.some(w => w.method === m)).map(m => (
             <Chip
               key={m}
               testID={`method-${m}`}
-              label={PAYMENT_METHOD_INFO[m].label}
+              label={`＋ ${PAYMENT_METHOD_INFO[m].label}`}
               ionicon={PAYMENT_METHOD_INFO[m].icon}
               accent={t.colors.info}
-              selected={draft.method === m}
-              onPress={() => setDraft(d => ({ ...d, method: m }))}
+              selected={selectedWalletId == null && draft.method === m}
+              onPress={() => setDraft(d => ({ ...d, method: m, walletId: null }))}
             />
           ))}
         </ScrollView>

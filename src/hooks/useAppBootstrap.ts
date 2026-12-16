@@ -11,6 +11,7 @@ import { useGroceryStore } from '@/store/useGroceryStore';
 import { PIN_KEY } from '@/constants/auth';
 import { useBudgetStore } from '@/store/useBudgetStore';
 import { useGoalStore } from '@/store/useGoalStore';
+import { useWalletStore } from '@/store/useWalletStore';
 import { startDerivedSync } from '@/store/sync';
 import { getPref } from '@/api/prefs';
 
@@ -87,6 +88,7 @@ export function useAppBootstrap() {
         useTransactionStore.setState({ currentExchangeRate: lastRate });
       }
 
+      useWalletStore.getState().fetch();
       useBudgetStore.getState().load();
       useGoalStore.getState().fetchGoals();
       startDerivedSync();

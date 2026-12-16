@@ -32,7 +32,7 @@ export function loggingStreak(activeDays: string[], now: Date = new Date()) {
   return { count, loggedToday, atRisk: count > 0 && !loggedToday };
 }
 
-export type DaySection = { key: string; title: string; items: TransactionRow[] };
+export type DaySection<T = TransactionRow> = { key: string; title: string; items: T[] };
 
 export function dayTitle(key: string, now: Date = new Date()): string {
   if (key === dayKey(now)) return 'Today';
@@ -45,9 +45,9 @@ export function dayTitle(key: string, now: Date = new Date()): string {
 }
 
 /** Newest-first sections grouped by local day. */
-export function groupByDay(rows: TransactionRow[], now: Date = new Date()): DaySection[] {
+export function groupByDay<T extends { timestamp: number }>(rows: T[], now: Date = new Date()): DaySection<T>[] {
   const sorted = [...rows].sort((a, b) => b.timestamp - a.timestamp);
-  const sections: DaySection[] = [];
+  const sections: DaySection<T>[] = [];
   for (const r of sorted) {
     const key = dayKey(r.timestamp);
     let s = sections[sections.length - 1];

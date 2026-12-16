@@ -44,6 +44,11 @@ describe('resolveCategoryId', () => {
 });
 
 describe('buildTransaction', () => {
+  it('passes the chosen wallet through', () => {
+    expect(buildTransaction(draft({ walletId: 9 }), { categories, storedRate: 1 }).wallet_id).toBe(9);
+    expect(buildTransaction(draft({ walletId: null }), { categories, storedRate: 1 }).wallet_id).toBeUndefined();
+  });
+
   it('maps the draft to a row', () => {
     expect(buildTransaction(draft(), { categories, storedRate: 26.5, now: 42 })).toEqual({
       type: 'expense',
@@ -53,6 +58,7 @@ describe('buildTransaction', () => {
       category_id: 2,
       note: 'kombi',
       payment_method: 'ecocash',
+      wallet_id: undefined,
       timestamp: 42,
     });
   });
@@ -70,6 +76,7 @@ describe('memory', () => {
     expect(loadMemory('ZiG')).toEqual({
       currency: 'ZiG',
       method: 'cash',
+      wallets: { USD: null, ZiG: null },
       expenseCategoryId: null,
       incomeCategoryId: null,
     });
@@ -77,11 +84,12 @@ describe('memory', () => {
 
   it('remembers currency, method and per-type category', () => {
     let mem = loadMemory('USD');
-    mem = rememberDraft(draft({ currency: 'ZiG', method: 'innbucks' }), 2, mem);
-    rememberDraft(draft({ type: 'income' }), 5, mem);
+    mem = rememberDraft(draft({ currency: 'ZiG', method: 'innbucks' }), 2, mem, 7);
+    rememberDraft(draft({ type: 'income' }), 5, mem, 3);
     expect(loadMemory('USD')).toEqual({
       currency: 'USD',
       method: 'ecocash',
+      wallets: { USD: 3, ZiG: 7 },
       expenseCategoryId: 2,
       incomeCategoryId: 5,
     });

@@ -16,6 +16,7 @@ import { PAYMENT_METHOD_INFO, PAYMENT_METHODS } from '@/constants/paymentMethods
 import { entryToCents } from '@/features/quick-add/amountEntry';
 import { useCategoryStore } from '@/store/useCategoryStore';
 import { useTransactionStore } from '@/store/useTransactionStore';
+import { useWalletStore } from '@/store/useWalletStore';
 import { MONTHS_SHORT, timeOfDay, WEEKDAYS_SHORT } from '@/utils/dates';
 
 /** Move a timestamp by whole days, keeping the time of day. */
@@ -33,6 +34,7 @@ export function TransactionEditSheet({ tx, onClose }: { tx: TransactionRow | nul
   const update = useTransactionStore(s => s.updateTransaction);
   const remove = useTransactionStore(s => s.deleteTransaction);
   const add = useTransactionStore(s => s.addTransaction);
+  const wallets = useWalletStore(s => s.wallets);
   const [draft, setDraft] = useState<TransactionRow | null>(tx);
   const [amount, setAmount] = useState('');
   const [error, setError] = useState<string>();
@@ -104,7 +106,7 @@ export function TransactionEditSheet({ tx, onClose }: { tx: TransactionRow | nul
                   { value: 'ZiG', label: 'ZiG' },
                 ]}
                 value={draft.currency}
-                onChange={currency => setDraft({ ...draft, currency })}
+                onChange={currency => setDraft({ ...draft, currency, wallet_id: null })}
                 style={styles.currency}
               />
             </View>
@@ -127,17 +129,29 @@ export function TransactionEditSheet({ tx, onClose }: { tx: TransactionRow | nul
             </ScrollView>
 
             <AppText variant="caption" tone="muted">
-              Paid with
+              Wallet
             </AppText>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-              {PAYMENT_METHODS.map(m => (
+              {wallets
+                .filter(w => w.currency === draft.currency)
+                .map(w => (
+                  <Chip
+                    key={`w${w.id}`}
+                    testID={`edit-wallet-${w.id}`}
+                    label={w.name}
+                    ionicon={PAYMENT_METHOD_INFO[w.method].icon}
+                    selected={draft.wallet_id === w.id}
+                    onPress={() => setDraft({ ...draft, wallet_id: w.id, payment_method: w.method })}
+                  />
+                ))}
+              {PAYMENT_METHODS.filter(m => !wallets.some(w => w.currency === draft.currency && w.method === m)).map(m => (
                 <Chip
                   key={m}
                   testID={`edit-method-${m}`}
-                  label={PAYMENT_METHOD_INFO[m].label}
+                  label={`＋ ${PAYMENT_METHOD_INFO[m].label}`}
                   ionicon={PAYMENT_METHOD_INFO[m].icon}
-                  selected={draft.payment_method === m}
-                  onPress={() => setDraft({ ...draft, payment_method: m })}
+                  selected={draft.wallet_id == null && draft.payment_method === m}
+                  onPress={() => setDraft({ ...draft, payment_method: m, wallet_id: null })}
                 />
               ))}
             </ScrollView>

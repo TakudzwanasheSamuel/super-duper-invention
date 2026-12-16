@@ -3,8 +3,9 @@ import { openLegacyDatabase } from '@/api/sqliteCompat';
 import { CategoryBudgetRow } from '@/api/db';
 import { getPref, setPref } from '@/api/prefs';
 import { activeDays, expenseByCategory, totalsByTypeAndCurrency } from '@/api/queries';
+import { holdingsByCurrency } from '@/api/wallets';
+import { convertAmountCents } from '@/utils/finance';
 import {
-  balanceFromTotals,
   incomeAndExpense,
   Money,
   monthInfo,
@@ -22,6 +23,8 @@ type State = {
   categoryBudgets: Record<number, Money>;
   /** All figures below are cents in the primary currency. */
   balance: number;
+  /** Money actually held per currency (cents), from wallets. */
+  holdings: { USD: number; ZiG: number };
   monthIncome: number;
   monthSpent: number;
   monthSaved: number;
@@ -56,6 +59,7 @@ export const useBudgetStore = create<State & Actions>((set, get) => ({
   monthly: null,
   categoryBudgets: {},
   balance: 0,
+  holdings: { USD: 0, ZiG: 0 },
   monthIncome: 0,
   monthSpent: 0,
   monthSaved: 0,
@@ -86,7 +90,7 @@ export const useBudgetStore = create<State & Actions>((set, get) => ({
     const names = new Map(useCategoryStore.getState().categories.map(c => [c.id, c.name]));
     const m = monthInfo();
 
-    const allTime = totalsByTypeAndCurrency();
+    const holdings = holdingsByCurrency();
     const month = totalsByTypeAndCurrency(m.start, m.end);
     const { income } = incomeAndExpense(month, primary, rate);
     const byCat = spendByCategory(expenseByCategory(m.start, m.end), names, primary, rate);
@@ -97,7 +101,11 @@ export const useBudgetStore = create<State & Actions>((set, get) => ({
     });
 
     set({
-      balance: balanceFromTotals(allTime, primary, rate),
+      // Real holdings (wallet opening balances, transfers and fees included),
+      // shown in the primary currency at today's rate.
+      balance:
+        convertAmountCents(holdings.USD, 'USD', primary, rate) + convertAmountCents(holdings.ZiG, 'ZiG', primary, rate),
+      holdings,
       monthIncome: income,
       monthSpent: byCat.spent,
       monthSaved: byCat.saved,

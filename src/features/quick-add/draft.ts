@@ -11,6 +11,8 @@ export type QuickAddDraft = {
   type: TxType;
   currency: Currency;
   method: PaymentMethod;
+  /** Chosen wallet; null = the store resolves/creates one for method + currency. */
+  walletId?: number | null;
   categoryId: number | null;
   note: string;
   /** Override for this entry only; falls back to the stored rate. */
@@ -46,6 +48,7 @@ export function buildTransaction(
     category_id: resolveCategoryId(d, ctx.categories),
     note: d.note.trim(),
     payment_method: d.method,
+    wallet_id: d.walletId ?? undefined,
     timestamp: ctx.now ?? Date.now(),
   };
 }
@@ -57,6 +60,8 @@ const PREF_KEY = 'quickAdd.last';
 export type QuickAddMemory = {
   currency: Currency;
   method: PaymentMethod;
+  /** Last wallet used per currency. */
+  wallets: { USD: number | null; ZiG: number | null };
   expenseCategoryId: number | null;
   incomeCategoryId: number | null;
 };
@@ -65,6 +70,7 @@ export function loadMemory(primary: Currency): QuickAddMemory {
   const fallback: QuickAddMemory = {
     currency: primary,
     method: 'cash',
+    wallets: { USD: null, ZiG: null },
     expenseCategoryId: null,
     incomeCategoryId: null,
   };
@@ -75,6 +81,10 @@ export function loadMemory(primary: Currency): QuickAddMemory {
     return {
       currency: p.currency === 'ZiG' || p.currency === 'USD' ? p.currency : fallback.currency,
       method: isPaymentMethod(p.method) ? p.method : fallback.method,
+      wallets: {
+        USD: typeof p.wallets?.USD === 'number' ? p.wallets.USD : null,
+        ZiG: typeof p.wallets?.ZiG === 'number' ? p.wallets.ZiG : null,
+      },
       expenseCategoryId: typeof p.expenseCategoryId === 'number' ? p.expenseCategoryId : null,
       incomeCategoryId: typeof p.incomeCategoryId === 'number' ? p.incomeCategoryId : null,
     };
@@ -83,11 +93,17 @@ export function loadMemory(primary: Currency): QuickAddMemory {
   }
 }
 
-export function rememberDraft(d: QuickAddDraft, savedCategoryId: number | null, prev: QuickAddMemory) {
+export function rememberDraft(
+  d: QuickAddDraft,
+  savedCategoryId: number | null,
+  prev: QuickAddMemory,
+  savedWalletId?: number | null,
+) {
   const next: QuickAddMemory = {
     ...prev,
     currency: d.currency,
     method: d.method,
+    wallets: { ...prev.wallets, [d.currency]: savedWalletId ?? prev.wallets[d.currency] },
     ...(d.type === 'expense'
       ? { expenseCategoryId: savedCategoryId }
       : { incomeCategoryId: savedCategoryId }),
