@@ -47,16 +47,12 @@ export type Palette = {
   chart: readonly string[];
 };
 
-const CHART = [
-  '#FF6B4A',
-  '#FFB547',
-  '#A78BFA',
-  '#5BE3A6',
-  '#60A5FA',
-  '#F472B6',
-  '#F5C451',
-  '#2DD4BF',
-] as const;
+/**
+ * Categorical chart hues in fixed order (never cycled past 6 — the tail folds
+ * into a neutral "Other"). Order and lightness were validated for colour-blind
+ * separation, normal-vision distance and ≥3:1 contrast on each surface.
+ */
+const CHART = ['#F96645', '#A185F3', '#D58D01', '#1CB77D', '#599DF2', '#E867AB'] as const;
 
 export const dusk: Palette = {
   background: '#0F0D1A',
@@ -133,5 +129,5 @@ export const daylight: Palette = {
 
   gradientPrimary: ['#FF6B4A', '#FF8F45', '#FFB547'],
   gradientHero: ['#FFE3D3', '#FFF1E2', '#FFFFFF'],
-  chart: ['#EE5533', '#F09A1A', '#7C5CE0', '#12A06A', '#3B82F6', '#DB2777', '#B7860F', '#0D9488'],
+  chart: ['#E34A28', '#7C5CE0', '#BA7404', '#0E9F69', '#3A81F5', '#DB2777'],
 };

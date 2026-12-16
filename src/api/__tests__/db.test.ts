@@ -138,3 +138,46 @@ describe('v4 payment-method migration', () => {
     spy.mockRestore();
   });
 });
+
+describe('insight queries', () => {
+  const { expenseByMonth, expenseByDay, searchTransactions } = require('@/api/queries');
+  const insert = (type: string, amount: number, ts: number, note = '', method = 'cash', cat: number | null = 1) =>
+    db.transaction(tx =>
+      tx.executeSql(
+        'INSERT INTO transactions (type, amount, currency, rate, category_id, note, payment_method, timestamp) VALUES (?, ?, ?, 1, ?, ?, ?, ?)',
+        [type, amount, 'USD', cat, note, method, ts],
+      ),
+    );
+
+  beforeEach(() => {
+    initDB();
+    insert('expense', 100, new Date(2026, 10, 30, 23).getTime(), 'Kombi fare', 'cash', 4);
+    insert('expense', 200, new Date(2026, 11, 1, 1).getTime(), 'Bread', 'ecocash', 1);
+    insert('expense', 300, new Date(2026, 11, 4, 12).getTime(), '50% off sale', 'card', 1);
+    insert('income', 900, new Date(2026, 11, 5, 9).getTime(), 'Salary', 'bank', 5);
+  });
+
+  it('groups expenses by local month and day', () => {
+    const months = expenseByMonth(0, Date.now() * 2);
+    expect(months.map((r: any) => [r.month, r.total]).sort()).toEqual([
+      ['2026-11', 100],
+      ['2026-12', 500],
+    ]);
+    const days = expenseByDay(new Date(2026, 11, 1).getTime(), new Date(2027, 0, 1).getTime());
+    expect(days.map((r: any) => [r.day, r.weekday, r.total])).toEqual([
+      ['2026-12-01', 2, 200],
+      ['2026-12-04', 5, 300],
+    ]);
+  });
+
+  it('searches notes and category names, with filters and paging', () => {
+    expect(searchTransactions({ search: 'bread' }).map((t: any) => t.note)).toEqual(['Bread']);
+    expect(searchTransactions({ search: 'groc' }).map((t: any) => t.note)).toEqual(['50% off sale', 'Bread']);
+    expect(searchTransactions({ search: '%' }).map((t: any) => t.note)).toEqual(['50% off sale']);
+    expect(searchTransactions({ type: 'income' }).map((t: any) => t.note)).toEqual(['Salary']);
+    expect(searchTransactions({ method: 'card' })).toHaveLength(1);
+    expect(searchTransactions({ limit: 2 }).map((t: any) => t.note)).toEqual(['Salary', '50% off sale']);
+    expect(searchTransactions({ limit: 2, offset: 2 }).map((t: any) => t.note)).toEqual(['Bread', 'Kombi fare']);
+    expect(searchTransactions({ from: new Date(2026, 11, 2).getTime(), to: new Date(2026, 11, 5).getTime() })).toHaveLength(1);
+  });
+});

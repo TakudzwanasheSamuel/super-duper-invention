@@ -66,3 +66,87 @@ export function activeDays(limit = 400): string[] {
     [limit],
   ).map(r => r.day);
 }
+
+export type MonthCategoryTotal = { month: string; category_id: number | null; currency: Currency; total: number };
+
+/** Expense totals per local month (YYYY-MM), category and currency since `from`. */
+export function expenseByMonth(from: number, to: number): MonthCategoryTotal[] {
+  return all<MonthCategoryTotal>(
+    `SELECT strftime('%Y-%m', timestamp / 1000, 'unixepoch', 'localtime') AS month,
+            category_id, currency, SUM(amount) AS total
+     FROM transactions
+     WHERE type = 'expense' AND timestamp >= ? AND timestamp < ?
+     GROUP BY month, category_id, currency`,
+    [from, to],
+  );
+}
+
+export type DayCategoryTotal = { day: string; weekday: number; category_id: number | null; currency: Currency; total: number };
+
+/** Expense totals per local day within [from, to). `weekday` is 0 = Sunday. */
+export function expenseByDay(from: number, to: number): DayCategoryTotal[] {
+  return all<DayCategoryTotal>(
+    `SELECT date(timestamp / 1000, 'unixepoch', 'localtime') AS day,
+            CAST(strftime('%w', timestamp / 1000, 'unixepoch', 'localtime') AS INTEGER) AS weekday,
+            category_id, currency, SUM(amount) AS total
+     FROM transactions
+     WHERE type = 'expense' AND timestamp >= ? AND timestamp < ?
+     GROUP BY day, category_id, currency`,
+    [from, to],
+  );
+}
+
+export type TransactionQuery = {
+  search?: string;
+  type?: 'income' | 'expense';
+  method?: string;
+  categoryId?: number | null;
+  from?: number;
+  to?: number;
+  limit?: number;
+  offset?: number;
+};
+
+/**
+ * Filtered, paged transaction search. `search` matches the note or the
+ * category name, case-insensitively.
+ */
+export function searchTransactions(q: TransactionQuery) {
+  const where: string[] = [];
+  const params: (string | number)[] = [];
+  if (q.search?.trim()) {
+    where.push('(t.note LIKE ? OR c.name LIKE ?)');
+    const like = `%${q.search.trim().replace(/[%_]/g, m => `\\${m}`)}%`;
+    params.push(like, like);
+  }
+  if (q.type) {
+    where.push('t.type = ?');
+    params.push(q.type);
+  }
+  if (q.method) {
+    where.push('t.payment_method = ?');
+    params.push(q.method);
+  }
+  if (q.categoryId !== undefined) {
+    if (q.categoryId === null) where.push('t.category_id IS NULL');
+    else {
+      where.push('t.category_id = ?');
+      params.push(q.categoryId);
+    }
+  }
+  if (q.from != null) {
+    where.push('t.timestamp >= ?');
+    params.push(q.from);
+  }
+  if (q.to != null) {
+    where.push('t.timestamp < ?');
+    params.push(q.to);
+  }
+  params.push(q.limit ?? 30, q.offset ?? 0);
+  return all<import('@/api/db').TransactionRow>(
+    `SELECT t.* FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+     ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+     ORDER BY t.timestamp DESC, t.id DESC LIMIT ? OFFSET ?`.replace(/LIKE \?/g, "LIKE ? ESCAPE '\\'"),
+    params,
+  );
+}

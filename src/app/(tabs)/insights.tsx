@@ -1,645 +1,213 @@
 import React, { useState } from 'react';
-import {
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  TouchableOpacity,
-  TextInput,
-  Alert,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { MaterialIcons } from '@expo/vector-icons';
-import DailySpendHeatmap from '@/components/charts/DailySpendHeatmap';
-import MonthlySpendChart from '@/components/charts/MonthlySpendChart';
-import CategoryBreakdownChart from '@/components/charts/CategoryBreakdownChart';
-import { Colors, Fonts } from '@/constants/theme';
-import { useTransactionStore } from '@/store/useTransactionStore';
-import { useCategoryStore } from '@/store/useCategoryStore';
-import { TransactionRow } from '@/api/db';
-import { formatCurrency } from '@/utils/finance';
-import { PAYMENT_METHODS, PaymentMethod, paymentMethodLabel } from '@/constants/paymentMethods';
+import { Pressable, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { makeStyles, useTheme } from '@/theme';
+import { AmountText, AppText, Card, EmptyState, IconButton, Screen, SectionHeader } from '@/components/ui';
+import { DonutChart } from '@/components/charts/DonutChart';
+import { BarChart } from '@/components/charts/BarChart';
+import { CalendarHeatmap } from '@/components/charts/CalendarHeatmap';
+import { TransactionsBrowser } from '@/components/insights/TransactionsBrowser';
+import { useInsights } from '@/features/insights/useInsights';
+import { monthKey, monthLabel, shiftMonth, WEEKDAY_LONG } from '@/features/insights/compute';
+import { useUserStore } from '@/store/useUserStore';
+import { formatCompactNumber, formatCurrency } from '@/utils/finance';
 
-type Currency = 'USD' | 'ZiG';
-type TxType = 'income' | 'expense';
+export default function InsightsScreen({ now = new Date() }: { now?: Date }) {
+  const t = useTheme();
+  const styles = useStyles();
+  const thisMonth = monthKey(now);
+  const [month, setMonth] = useState(thisMonth);
+  const [selected, setSelected] = useState<string | null>(null);
+  const primary = useUserStore(s => s.primaryCurrency);
+  const hide = useUserStore(s => s.hideAmounts);
+  const ins = useInsights(month);
 
+  const money = (cents: number) => (hide ? '••••' : formatCurrency(cents / 100, primary));
+  const compact = (cents: number) =>
+    hide ? '••' : `${primary === 'USD' ? '$' : 'ZiG '}${formatCompactNumber(cents / 100)}`;
+  const colorFor = (i: number, id: number | null) => (id === -1 ? t.colors.textFaint : t.colors.chart[i % t.colors.chart.length]);
+  const sel = ins.breakdown.find(s => String(s.categoryId) === selected);
+  const top = ins.breakdown[0];
+  const peak = [...ins.rhythm].sort((a, b) => b.cents - a.cents)[0];
+  const prevLabel = monthLabel(shiftMonth(month, -1)).split(' ')[0];
+  const isCurrent = month === thisMonth;
 
-type EditDraft = {
-  amount: string;
-  note: string;
-  currency: Currency;
-  type: TxType;
-  payment_method: PaymentMethod;
-  category_id: number | null;
-  timestamp: number;
-};
-
-function formatLocalDateTime(ts: number) {
-  const d = new Date(ts);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function parseLocalDateTime(input: string): number | null {
-  const trimmed = input.trim().replace('T', ' ');
-  const match = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})[ ](\d{2}):(\d{2})$/);
-  if (!match) return null;
-  const [, y, mo, d, h, mi] = match;
-  const date = new Date(
-    Number(y),
-    Number(mo) - 1,
-    Number(d),
-    Number(h),
-    Number(mi),
-  );
-  if (isNaN(date.getTime())) return null;
-  return date.getTime();
-}
-
-export default function InsightsScreen() {
-  const { transactions, updateTransaction, deleteTransaction } = useTransactionStore();
-  const { categories } = useCategoryStore();
-  const [selectedTx, setSelectedTx] = useState<TransactionRow | null>(null);
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<EditDraft | null>(null);
-  const [dateInput, setDateInput] = useState('');
-
-  const getCategory = (categoryId: number | null) => {
-    if (categoryId == null) return null;
-    return categories.find(c => c.id === categoryId) ?? null;
+  const go = (by: number) => {
+    setMonth(m => shiftMonth(m, by));
+    setSelected(null);
   };
-
-  const beginEditing = (tx: TransactionRow) => {
-    setDraft({
-      amount: (tx.amount / 100).toFixed(2),
-      note: tx.note ?? '',
-      currency: tx.currency,
-      type: tx.type,
-      payment_method: tx.payment_method ?? 'cash',
-      category_id: tx.category_id ?? null,
-      timestamp: tx.timestamp,
-    });
-    setDateInput(formatLocalDateTime(tx.timestamp));
-    setEditing(true);
-  };
-
-  const closeOverlay = () => {
-    setSelectedTx(null);
-    setEditing(false);
-    setDraft(null);
-    setDateInput('');
-  };
-
-  const handleSave = () => {
-    if (!selectedTx || !draft) return;
-
-    const parsed = parseFloat(draft.amount);
-    if (isNaN(parsed) || parsed <= 0) {
-      Alert.alert('Invalid amount', 'Enter a valid positive number.');
-      return;
-    }
-
-    const parsedTimestamp = parseLocalDateTime(dateInput);
-    if (!parsedTimestamp) {
-      Alert.alert(
-        'Invalid date',
-        'Use format YYYY-MM-DD HH:MM (24h), e.g. 2026-05-21 14:30.',
-      );
-      return;
-    }
-
-    updateTransaction({
-      ...selectedTx,
-      amount: Math.round(parsed * 100),
-      note: draft.note,
-      currency: draft.currency,
-      type: draft.type,
-      payment_method: draft.payment_method,
-      category_id: draft.category_id ?? (null as any),
-      timestamp: parsedTimestamp,
-    });
-
-    closeOverlay();
-  };
-
-  const filteredCategories = draft
-    ? categories.filter(c => c.type === draft.type)
-    : categories;
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-        <Text style={styles.screenTitle}>Insights</Text>
-        <CategoryBreakdownChart />
-        <DailySpendHeatmap />
-        <MonthlySpendChart />
+    <Screen title="Insights">
+      {/* Month navigator */}
+      <View style={styles.nav}>
+        <IconButton icon="chevron-back" label="Previous month" size={40} onPress={() => go(-1)} />
+        <AppText variant="heading" testID="insights-month" accessibilityLiveRegion="polite">
+          {monthLabel(month)}
+        </AppText>
+        <IconButton
+          icon="chevron-forward"
+          label="Next month"
+          size={40}
+          onPress={() => !isCurrent && go(1)}
+          style={isCurrent ? styles.dim : undefined}
+        />
+      </View>
 
-        <View style={styles.transactionsSection}>
-          <Text style={styles.sectionTitle}>Transactions</Text>
-          {transactions.length === 0 ? (
-            <View style={styles.emptyStateBody}>
-              <Text style={styles.emptyStateText}>
-                No transactions yet. Add some activity on Home to see details here.
-              </Text>
-            </View>
-          ) : (
-            transactions.map(tx => {
-              const category = getCategory(tx.category_id ?? null);
-              const name = category?.name ?? 'Uncategorized';
-              const iconName = (category?.icon_name as any) || 'category';
-              const signed = (tx.amount / 100) * (tx.type === 'income' ? 1 : -1);
-              const amountText = formatCurrency(signed, tx.currency, { showSign: true });
+      {/* Headline */}
+      <Card variant="hero" testID="insights-headline">
+        <AppText variant="overline" tone="muted">
+          Spent in {monthLabel(month).split(' ')[0]}
+        </AppText>
+        <AmountText value={ins.current / 100} currency={primary} variant="hero" masked={hide} />
+        {ins.change.pct != null ? (
+          <View style={styles.deltaRow}>
+            <Ionicons
+              name={ins.change.direction === 'down' ? 'trending-down' : ins.change.direction === 'up' ? 'trending-up' : 'remove'}
+              size={16}
+              color={ins.change.direction === 'down' ? t.colors.success : ins.change.direction === 'up' ? t.colors.danger : t.colors.textMuted}
+            />
+            <AppText variant="caption" tone="muted" testID="insights-delta">
+              {ins.change.direction === 'flat'
+                ? `Same as ${prevLabel}`
+                : `${Math.abs(ins.change.pct)}% ${ins.change.direction === 'down' ? 'less' : 'more'} than ${prevLabel}`}
+            </AppText>
+          </View>
+        ) : null}
+        {ins.current > 0 ? (
+          <AppText variant="caption" tone="faint">
+            {top ? `Biggest: ${top.name} (${Math.round(top.share * 100)}%) · ` : ''}~{money(ins.dailyAverage)} on days you spend
+          </AppText>
+        ) : null}
+      </Card>
 
-              return (
-                <TouchableOpacity
-                  key={tx.id}
-                  style={styles.row}
-                  onPress={() => setSelectedTx(tx)}
-                >
-                  <View style={styles.rowLeft}>
-                    <View style={styles.iconPill}>
-                      <MaterialIcons
-                        name={iconName}
-                        size={20}
-                        color={Colors.accent.gold}
-                      />
-                    </View>
-                    <View style={styles.textContainer}>
-                      <Text style={styles.primaryText} numberOfLines={1}>
-                        {tx.note || name}
-                      </Text>
-                      <Text style={styles.secondaryText} numberOfLines={1}>
-                        {name}
-                      </Text>
-                    </View>
-                  </View>
-                  <Text
-                    style={[
-                      styles.amountText,
-                      {
-                        color:
-                          tx.currency === 'USD'
-                            ? Colors.accent.blue
-                            : Colors.accent.gold,
-                      },
-                    ]}
+      {/* Category donut + legend table */}
+      <SectionHeader title="Where it went" />
+      <Card>
+        {ins.breakdown.length === 0 ? (
+          <EmptyState icon="pie-chart-outline" title="No spending this month" message="Your category mix will appear here." />
+        ) : (
+          <View style={styles.donutWrap}>
+            <DonutChart
+              testID="category-donut"
+              slices={ins.breakdown.map((s, i) => ({
+                key: String(s.categoryId),
+                value: s.cents,
+                color: colorFor(i, s.categoryId),
+                label: s.name,
+              }))}
+              selected={selected}
+              onSelect={setSelected}
+            >
+              <AppText variant="caption" tone="muted" align="center" numberOfLines={1}>
+                {sel ? sel.name : 'Total'}
+              </AppText>
+              <AppText variant="title" align="center">
+                {compact(sel ? sel.cents : ins.current)}
+              </AppText>
+              {sel ? (
+                <AppText variant="caption" tone="faint">
+                  {Math.round(sel.share * 100)}%
+                </AppText>
+              ) : null}
+            </DonutChart>
+            <View style={styles.legend}>
+              {ins.breakdown.map((s, i) => {
+                const key = String(s.categoryId);
+                const on = selected === key;
+                return (
+                  <Pressable
+                    key={key}
+                    testID={`legend-${key}`}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    accessibilityLabel={`${s.name} ${money(s.cents)}, ${Math.round(s.share * 100)} percent`}
+                    onPress={() => setSelected(on ? null : key)}
+                    style={[styles.legendRow, on && { backgroundColor: t.colors.surfaceRaised }]}
                   >
-                    {amountText}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })
-          )}
-        </View>
-      </ScrollView>
-
-      {selectedTx && (
-        <View style={styles.detailOverlay}>
-          <ScrollView style={styles.detailScroll} contentContainerStyle={styles.detailCard}>
-            <Text style={styles.detailTitle}>
-              {editing ? 'Edit Transaction' : 'Transaction Details'}
-            </Text>
-
-            <Text style={styles.detailLabel}>Amount</Text>
-            {editing && draft ? (
-              <TextInput
-                style={styles.editInput}
-                value={draft.amount}
-                onChangeText={text => setDraft({ ...draft, amount: text })}
-                keyboardType="numeric"
-                placeholderTextColor={Colors.accent.blue}
-              />
-            ) : (
-              <Text style={styles.detailValue}>
-                {formatCurrency(selectedTx.amount / 100, selectedTx.currency)}
-              </Text>
-            )}
-
-            <Text style={styles.detailLabel}>Currency</Text>
-            {editing && draft ? (
-              <View style={styles.pillRow}>
-                {(['USD', 'ZiG'] as Currency[]).map(c => {
-                  const active = draft.currency === c;
-                  return (
-                    <TouchableOpacity
-                      key={c}
-                      style={[styles.pill, active && styles.pillActive]}
-                      onPress={() => setDraft({ ...draft, currency: c })}
-                    >
-                      <Text style={[styles.pillText, active && styles.pillTextActive]}>
-                        {c}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            ) : (
-              <Text style={styles.detailValue}>{selectedTx.currency}</Text>
-            )}
-
-            <Text style={styles.detailLabel}>Type</Text>
-            {editing && draft ? (
-              <View style={styles.pillRow}>
-                {(['expense', 'income'] as TxType[]).map(t => {
-                  const active = draft.type === t;
-                  return (
-                    <TouchableOpacity
-                      key={t}
-                      style={[styles.pill, active && styles.pillActive]}
-                      onPress={() =>
-                        setDraft({ ...draft, type: t, category_id: null })
-                      }
-                    >
-                      <Text style={[styles.pillText, active && styles.pillTextActive]}>
-                        {t}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            ) : (
-              <Text style={styles.detailValue}>{selectedTx.type}</Text>
-            )}
-
-            <Text style={styles.detailLabel}>Category</Text>
-            {editing && draft ? (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.categoryRow}
-              >
-                <TouchableOpacity
-                  style={[
-                    styles.pill,
-                    draft.category_id === null && styles.pillActive,
-                  ]}
-                  onPress={() => setDraft({ ...draft, category_id: null })}
-                >
-                  <Text
-                    style={[
-                      styles.pillText,
-                      draft.category_id === null && styles.pillTextActive,
-                    ]}
-                  >
-                    Uncategorized
-                  </Text>
-                </TouchableOpacity>
-                {filteredCategories.map(c => {
-                  const active = draft.category_id === c.id;
-                  return (
-                    <TouchableOpacity
-                      key={c.id}
-                      style={[styles.pill, active && styles.pillActive]}
-                      onPress={() => setDraft({ ...draft, category_id: c.id })}
-                    >
-                      <Text style={[styles.pillText, active && styles.pillTextActive]}>
-                        {c.name}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            ) : (
-              <Text style={styles.detailValue}>
-                {getCategory(selectedTx.category_id ?? null)?.name ?? 'Uncategorized'}
-              </Text>
-            )}
-
-            <Text style={styles.detailLabel}>Note</Text>
-            {editing && draft ? (
-              <TextInput
-                style={styles.editInput}
-                value={draft.note}
-                onChangeText={text => setDraft({ ...draft, note: text })}
-                placeholder="Note"
-                placeholderTextColor={Colors.accent.blue}
-              />
-            ) : (
-              <Text style={styles.detailValue}>{selectedTx.note || 'N/A'}</Text>
-            )}
-
-            <Text style={styles.detailLabel}>Payment method</Text>
-            {editing && draft ? (
-              <View style={styles.pillRow}>
-                {PAYMENT_METHODS.map(p => {
-                  const active = draft.payment_method === p;
-                  return (
-                    <TouchableOpacity
-                      key={p}
-                      style={[styles.pill, active && styles.pillActive]}
-                      onPress={() => setDraft({ ...draft, payment_method: p })}
-                    >
-                      <Text style={[styles.pillText, active && styles.pillTextActive]}>
-                        {paymentMethodLabel(p)}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            ) : (
-              <Text style={styles.detailValue}>
-                {paymentMethodLabel(selectedTx.payment_method)}
-              </Text>
-            )}
-
-            <Text style={styles.detailLabel}>Rate</Text>
-            <Text style={styles.detailValue}>{selectedTx.rate ?? 'N/A'}</Text>
-
-            <Text style={styles.detailLabel}>Date</Text>
-            {editing && draft ? (
-              <>
-                <TextInput
-                  style={styles.editInput}
-                  value={dateInput}
-                  onChangeText={setDateInput}
-                  placeholder="YYYY-MM-DD HH:MM"
-                  placeholderTextColor={Colors.accent.blue}
-                />
-                <TouchableOpacity
-                  style={styles.useTodayButton}
-                  onPress={() => setDateInput(formatLocalDateTime(Date.now()))}
-                >
-                  <Text style={styles.useTodayText}>Use now</Text>
-                </TouchableOpacity>
-              </>
-            ) : (
-              <Text style={styles.detailValue}>
-                {new Date(selectedTx.timestamp).toLocaleString()}
-              </Text>
-            )}
-
-            <View style={styles.detailActions}>
-              {editing ? (
-                <TouchableOpacity style={styles.saveButton} onPress={handleSave}>
-                  <Text style={styles.closeButtonText}>Save</Text>
-                </TouchableOpacity>
-              ) : (
-                <TouchableOpacity
-                  style={styles.editButton}
-                  onPress={() => beginEditing(selectedTx)}
-                >
-                  <Text style={styles.closeButtonText}>Edit</Text>
-                </TouchableOpacity>
-              )}
-
-              <TouchableOpacity
-                style={styles.deleteButton}
-                onPress={() => {
-                  Alert.alert(
-                    'Delete',
-                    'Are you sure you want to delete this transaction?',
-                    [
-                      { text: 'Cancel', style: 'cancel' },
-                      {
-                        text: 'Delete',
-                        style: 'destructive',
-                        onPress: () => {
-                          deleteTransaction(selectedTx.id);
-                          closeOverlay();
-                        },
-                      },
-                    ],
-                  );
-                }}
-              >
-                <Text style={styles.deleteButtonText}>Delete</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity style={styles.closeButton} onPress={closeOverlay}>
-                <Text style={styles.closeButtonText}>Close</Text>
-              </TouchableOpacity>
+                    <View style={[styles.swatch, { backgroundColor: colorFor(i, s.categoryId) }]} />
+                    <AppText variant="body" style={styles.flex} numberOfLines={1}>
+                      {s.name}
+                    </AppText>
+                    <AppText variant="caption" tone="muted" style={styles.pct}>
+                      {Math.round(s.share * 100)}%
+                    </AppText>
+                    <AppText variant="number" style={styles.amt}>
+                      {money(s.cents)}
+                    </AppText>
+                  </Pressable>
+                );
+              })}
             </View>
-          </ScrollView>
-        </View>
-      )}
-    </SafeAreaView>
+          </View>
+        )}
+      </Card>
+
+      {/* Trend */}
+      <SectionHeader title="Last 6 months" />
+      <Card>
+        <BarChart
+          testID="trend"
+          data={ins.trend.map(m => ({ key: m.month, label: m.label, value: m.cents }))}
+          highlightKey={month}
+          formatValue={money}
+          onSelect={k => k !== month && (setMonth(k), setSelected(null))}
+        />
+      </Card>
+
+      {/* Rhythm */}
+      <SectionHeader title="Your weekly rhythm" />
+      <Card>
+        {peak && peak.cents > 0 ? (
+          <AppText variant="body" tone="muted" style={styles.rhythmLine}>
+            <AppText variant="bodyStrong">{WEEKDAY_LONG[peak.weekday]}</AppText> are your big days. About{' '}
+            {money(peak.cents)} on average.
+          </AppText>
+        ) : null}
+        <BarChart
+          testID="rhythm"
+          height={100}
+          data={ins.rhythm.map(r => ({ key: r.label, label: r.label.slice(0, 2), value: r.cents }))}
+          highlightKey={peak && peak.cents > 0 ? peak.label : undefined}
+          color={t.colors.info}
+          formatValue={money}
+        />
+      </Card>
+
+      {/* Calendar */}
+      <SectionHeader title="Spending calendar" />
+      <Card>
+        <CalendarHeatmap
+          testID="calendar"
+          values={ins.daily}
+          firstWeekday={ins.bounds.firstWeekday}
+          today={isCurrent ? now.getDate() : undefined}
+          formatValue={money}
+          monthLabel={monthLabel(month, true)}
+        />
+      </Card>
+
+      <TransactionsBrowser
+        range={{ start: ins.bounds.start, end: ins.bounds.end }}
+        categoryFilter={
+          sel && sel.categoryId !== -1 ? { id: sel.categoryId, name: sel.name } : null
+        }
+        onClearCategory={() => setSelected(null)}
+      />
+    </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  content: {
-    padding: 16,
-    paddingBottom: 24,
-  },
-  screenTitle: {
-    fontFamily: Fonts.heading,
-    fontSize: 20,
-    color: '#F9FAFB',
-    marginBottom: 16,
-    paddingTop: 12,
-  },
-  transactionsSection: {
-    marginTop: 24,
-  },
-  sectionTitle: {
-    fontFamily: Fonts.heading,
-    fontSize: 18,
-    color: '#F9FAFB',
-    marginBottom: 8,
-  },
-  emptyStateBody: {
-    marginTop: 8,
-    paddingVertical: 24,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    backgroundColor: Colors.secondary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyStateText: {
-    fontFamily: Fonts.body,
-    fontSize: 14,
-    color: '#9CA3AF',
-    textAlign: 'center',
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: Colors.secondary,
-    borderRadius: 12,
-    marginBottom: 8,
-  },
-  rowLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-    marginRight: 12,
-  },
-  iconPill: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#0F172A',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  textContainer: {
-    flex: 1,
-  },
-  primaryText: {
-    fontFamily: Fonts.body,
-    fontSize: 14,
-    color: '#F9FAFB',
-  },
-  secondaryText: {
-    fontFamily: Fonts.body,
-    fontSize: 12,
-    color: '#9CA3AF',
-    marginTop: 2,
-  },
-  amountText: {
-    fontFamily: Fonts.number,
-    fontSize: 14,
-  },
-  detailOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  detailScroll: {
-    width: '100%',
-    maxHeight: '90%',
-  },
-  detailCard: {
-    width: '100%',
-    borderRadius: 16,
-    backgroundColor: '#020617',
-    padding: 20,
-  },
-  detailTitle: {
-    fontFamily: Fonts.heading,
-    fontSize: 18,
-    color: '#F9FAFB',
-    marginBottom: 12,
-  },
-  detailLabel: {
-    fontFamily: Fonts.body,
-    fontSize: 12,
-    color: '#9CA3AF',
-    marginTop: 8,
-  },
-  detailValue: {
-    fontFamily: Fonts.body,
-    fontSize: 14,
-    color: '#E5E7EB',
-    marginTop: 2,
-  },
-  pillRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 4,
-  },
-  pill: {
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: Colors.accent.blue,
-  },
-  pillActive: {
-    backgroundColor: Colors.accent.blue,
-  },
-  pillText: {
-    fontFamily: Fonts.body,
-    color: '#E5E7EB',
-    fontSize: 13,
-  },
-  pillTextActive: {
-    color: '#0B1120',
-    fontFamily: Fonts.heading,
-  },
-  categoryRow: {
-    flexDirection: 'row',
-    gap: 8,
-    paddingVertical: 6,
-  },
-  useTodayButton: {
-    alignSelf: 'flex-start',
-    marginTop: 6,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: Colors.accent.gold,
-  },
-  useTodayText: {
-    color: Colors.accent.gold,
-    fontFamily: Fonts.body,
-    fontSize: 12,
-  },
-  detailActions: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 16,
-    gap: 8,
-  },
-  editButton: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 999,
-    backgroundColor: Colors.accent.blue,
-    alignItems: 'center',
-  },
-  saveButton: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 999,
-    backgroundColor: Colors.accent.gold,
-    alignItems: 'center',
-  },
-  deleteButton: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 999,
-    backgroundColor: '#DC2626',
-    alignItems: 'center',
-  },
-  deleteButtonText: {
-    fontFamily: Fonts.heading,
-    fontSize: 14,
-    color: '#FFFFFF',
-  },
-  closeButton: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 999,
-    backgroundColor: Colors.accent.gold,
-    alignItems: 'center',
-  },
-  closeButtonText: {
-    fontFamily: Fonts.heading,
-    fontSize: 14,
-    color: '#0B1120',
-  },
-  editInput: {
-    backgroundColor: '#0F172A',
-    color: '#F9FAFB',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: Colors.accent.blue,
-    fontFamily: Fonts.body,
-    fontSize: 14,
-    marginTop: 4,
-  },
-});
+const useStyles = makeStyles(t => ({
+  nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  dim: { opacity: 0.3 },
+  deltaRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
+  donutWrap: { alignItems: 'center', gap: t.spacing.lg },
+  legend: { alignSelf: 'stretch', gap: 2 },
+  legendRow: { flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm, paddingVertical: 8, paddingHorizontal: 8, borderRadius: t.radius.md },
+  swatch: { width: 12, height: 12, borderRadius: 4 },
+  flex: { flex: 1 },
+  pct: { width: 40, textAlign: 'right' },
+  amt: { minWidth: 92, textAlign: 'right' },
+  rhythmLine: { marginBottom: t.spacing.sm },
+}));

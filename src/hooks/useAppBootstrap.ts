@@ -8,7 +8,6 @@ import { useTransactionStore } from '@/store/useTransactionStore';
 import { useRateStore } from '@/store/useRateStore';
 import { useSubscriptionStore } from '@/store/useSubscriptionStore';
 import { useGroceryStore } from '@/store/useGroceryStore';
-import { useInsightsStore } from '@/store/useInsightsStore';
 import { PIN_KEY } from '@/constants/auth';
 import { useBudgetStore } from '@/store/useBudgetStore';
 import { useGoalStore } from '@/store/useGoalStore';
@@ -25,7 +24,7 @@ const db = openLegacyDatabase('dark-luxury.db');
  * - Syncs currentExchangeRate from lastRate so balances/widgets match.
  *
  * Returns `ready` once the minimum data (settings + user + categories + transactions + rate)
- * is loaded. Insights are fetched fire-and-forget after ready to avoid a slow startup.
+ * is loaded.
  */
 export function useAppBootstrap() {
   const [ready, setReady] = useState(false);
@@ -94,11 +93,6 @@ export function useAppBootstrap() {
 
       setReady(true);
 
-      // Insights aren't blocking — kick them off after ready.
-      const insights = useInsightsStore.getState();
-      insights.fetchCategorySpending();
-      insights.fetchDailySpending();
-      insights.fetchMonthlySpending();
     }
   }, [setIsFirstLaunch, setUserName, setPrimaryCurrency]);
 

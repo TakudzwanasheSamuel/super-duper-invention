@@ -49,6 +49,12 @@ describe.each([
     }
   });
 
+  it('chart hues are distinct, six in fixed order, and ≥3:1 on the surface', () => {
+    expect(p.chart).toHaveLength(6);
+    expect(new Set(p.chart).size).toBe(6);
+    for (const c of p.chart) expect(contrast(c, p.surface)).toBeGreaterThanOrEqual(3);
+  });
+
   it('currency and status colours are legible as large text (3:1)', () => {
     for (const c of [p.zig, p.usd, p.success, p.danger, p.primary]) {
       expect(contrast(c, p.surface)).toBeGreaterThanOrEqual(3);
