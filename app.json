@@ -104,17 +104,25 @@
           "widgets": [
             {
               "name": "SmallWidget",
-              "label": "myBudget (small)",
-              "description": "Shows your myBudget net balance.",
+              "label": "myBudget balance",
+              "description": "Your balance and today's spending, with quick add.",
               "minWidth": "110dp",
-              "minHeight": "110dp"
+              "minHeight": "110dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
             },
             {
               "name": "MediumWidget",
-              "label": "myBudget (medium)",
-              "description": "Shows net balance, today's spending, and last transaction.",
+              "label": "myBudget today",
+              "description": "Balance, safe-to-spend today and quick add.",
               "minWidth": "250dp",
-              "minHeight": "110dp"
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
             }
           ]
         }

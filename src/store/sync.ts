@@ -6,6 +6,7 @@ import { useUserStore } from './useUserStore';
 import { useWalletStore } from './useWalletStore';
 import { loggingStreak } from '@/features/home/activity';
 import { syncDailyNudge } from '@/features/notifications/daily';
+import { refreshWidgets } from '@/widgets/refresh';
 
 let unsubscribers: (() => void)[] = [];
 let lastNudgeKey = '';
@@ -25,7 +26,10 @@ function nudgeFromActivity(days: string[]) {
  */
 export function startDerivedSync() {
   stopDerivedSync();
-  const refresh = () => useBudgetStore.getState().refresh();
+  const refresh = () => {
+    useBudgetStore.getState().refresh();
+    refreshWidgets();
+  };
   unsubscribers = [
     useTransactionStore.subscribe((s, p) => {
       if (s.transactions === p.transactions) return;
@@ -35,7 +39,10 @@ export function startDerivedSync() {
     useWalletStore.subscribe((s, p) => s.wallets !== p.wallets && refresh()),
     useBudgetStore.subscribe((s, p) => s.activeDays !== p.activeDays && nudgeFromActivity(s.activeDays)),
     useRateStore.subscribe((s, p) => s.lastRate !== p.lastRate && refresh()),
-    useUserStore.subscribe((s, p) => s.primaryCurrency !== p.primaryCurrency && refresh()),
+    useUserStore.subscribe((s, p) => {
+      if (s.primaryCurrency !== p.primaryCurrency) refresh();
+      else if (s.hideAmounts !== p.hideAmounts || s.themeMode !== p.themeMode) refreshWidgets();
+    }),
     useCategoryStore.subscribe((s, p) => s.categories !== p.categories && refresh()),
   ];
 }
