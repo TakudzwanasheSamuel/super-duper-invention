@@ -118,7 +118,8 @@
       "expo-sqlite",
       "expo-secure-store",
       "expo-local-authentication",
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true
