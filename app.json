@@ -131,7 +131,8 @@
       "expo-secure-store",
       "expo-local-authentication",
       "expo-web-browser",
-      "expo-asset"
+      "expo-asset",
+      "@react-native-google-signin/google-signin"
     ],
     "experiments": {
       "typedRoutes": true

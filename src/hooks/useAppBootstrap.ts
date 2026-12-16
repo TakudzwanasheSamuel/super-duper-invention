@@ -4,6 +4,7 @@ import { initDB } from '@/api/db';
 import { PIN_KEY } from '@/constants/auth';
 import { hydrateAllStores } from '@/store/hydrate';
 import { startDerivedSync } from '@/store/sync';
+import { cloudInUse, useCloudStore } from '@/store/useCloudStore';
 
 /**
  * Startup: migrate the database, load every store, start derived-data sync,
@@ -18,6 +19,8 @@ export function useAppBootstrap() {
     SecureStore.getItemAsync(PIN_KEY).then(stored => setHasPin(!!stored));
     hydrateAllStores();
     startDerivedSync();
+    // People who use cloud backup get their daily backup once sign-in resolves.
+    if (cloudInUse()) void useCloudStore.getState().init();
     setReady(true);
   }, []);
 

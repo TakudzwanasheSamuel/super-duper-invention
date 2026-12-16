@@ -24,6 +24,7 @@ myBudget is an offline-first money app built for life in Zimbabwe: USD and ZiG s
 **Peace of mind**
 *   PIN lock with biometrics, hide-amounts privacy mode, dark ("Msasa Dusk") and light ("Daylight") themes.
 *   Daily log reminder, bill, IOU and mukando reminders.
+*   **Cloud backup** — sign in with Google or email; backups are encrypted on the phone with your own passphrase before upload (Firebase Firestore, Johannesburg), with daily automatic backups and restore on a new phone.
 *   Backup and restore (JSON) and CSV export.
 *   Android home-screen widgets: balance, today's spend, daily allowance and a quick-add button.
 
@@ -57,6 +58,9 @@ build:
     gated behind a runtime check; in Expo Go scheduling is silently skipped.
 *   **Home-screen widgets** — `react-native-android-widget` requires a native
     build.
+*   **Google sign-in for cloud backup** — `@react-native-google-signin/google-signin`
+    is native. Each signing key's SHA-1 must be added to the Android app in the
+    Firebase console (`cd android; ./gradlew signingReport`).
 
 Create a dev build with:
 
