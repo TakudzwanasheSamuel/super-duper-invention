@@ -1,118 +1,95 @@
-import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import React, { useState } from 'react';
+import { LayoutChangeEvent, Pressable, View } from 'react-native';
+import Svg, { Circle, Line, Path } from 'react-native-svg';
+import { makeStyles, useTheme } from '@/theme';
+import { AppText, EmptyState } from '@/components/ui';
 import { useRateStore } from '@/store/useRateStore';
-import LuxuryCard from './LuxuryCard';
-import { Colors, Fonts } from '@/constants/theme';
+import { shortDate } from '@/utils/dates';
 
+const H = 120;
+
+/** Build an SVG path for points scaled into a width × height box. */
+export function linePath(values: number[], width: number, height: number, pad = 6) {
+  if (values.length === 0) return { d: '', points: [] as { x: number; y: number }[] };
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const step = values.length > 1 ? (width - pad * 2) / (values.length - 1) : 0;
+  const points = values.map((v, i) => ({
+    x: pad + i * step,
+    y: pad + (1 - (v - min) / span) * (height - pad * 2),
+  }));
+  const d = points.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  return { d, points };
+}
+
+/** ZiG/USD rate over time: 2px line, tap anywhere to scrub. */
 export default function RateHistoryChart() {
-  const { rateHistory, fetchRateHistory } = useRateStore();
+  const t = useTheme();
+  const styles = useStyles();
+  const history = useRateStore(s => s.rateHistory).slice(-30);
+  const [width, setWidth] = useState(0);
+  const [idx, setIdx] = useState<number | null>(null);
 
-  React.useEffect(() => {
-    fetchRateHistory();
-  }, [fetchRateHistory]);
+  if (history.length < 2) {
+    return (
+      <EmptyState
+        icon="trending-up-outline"
+        title="Rate history"
+        message="Update the rate a couple of times to see how it moves."
+      />
+    );
+  }
 
-  const sorted = [...rateHistory].sort((a, b) => a.timestamp - b.timestamp);
-  const latest = sorted[sorted.length - 1];
-  const recent = sorted.slice(-5).reverse();
+  const { d, points } = linePath(history.map(h => h.rate), width, H);
+  const sel = idx ?? history.length - 1;
+  const first = history[0].rate;
+  const last = history[history.length - 1].rate;
+  const change = ((last - first) / first) * 100;
 
   return (
-    <LuxuryCard>
-      <Text style={styles.title}>ZiG Rate History</Text>
-      {latest ? (
-        <>
-          <View style={styles.currentRow}>
-            <View>
-              <Text style={styles.currentLabel}>Latest rate</Text>
-              <Text style={styles.currentValue}>{latest.rate.toFixed(2)}</Text>
-            </View>
-            <Text style={styles.currentDate}>
-              {new Date(latest.timestamp).toLocaleDateString()}
-            </Text>
-          </View>
-
-          <View style={styles.divider} />
-
-          {recent.map(entry => (
-            <View key={entry.id ?? entry.timestamp} style={styles.historyRow}>
-              <Text style={styles.historyDate}>
-                {new Date(entry.timestamp).toLocaleDateString('en-US', {
-                  month: 'short',
-                  day: 'numeric',
-                })}
-              </Text>
-              <Text style={styles.historyRate}>{entry.rate.toFixed(2)}</Text>
-            </View>
-          ))}
-        </>
-      ) : (
-        <View style={styles.placeholderContainer}>
-          <Text style={styles.placeholderText}>
-            No rate history yet. Update the rate above to start tracking.
-          </Text>
-        </View>
-      )}
-    </LuxuryCard>
+    <View style={styles.wrap} testID="rate-chart">
+      <View style={styles.head}>
+        <AppText variant="heading">Rate history</AppText>
+        <AppText variant="caption" style={{ color: change > 0 ? t.colors.danger : t.colors.success }}>
+          {change > 0 ? '▲' : '▼'} {Math.abs(change).toFixed(1)}% since {shortDate(history[0].timestamp)}
+        </AppText>
+      </View>
+      <AppText variant="caption" tone="muted" testID="rate-chart-value">
+        {shortDate(history[sel].timestamp)}: {history[sel].rate.toFixed(2)} ZiG
+      </AppText>
+      <Pressable
+        accessibilityLabel={`Rate history from ${first.toFixed(2)} to ${last.toFixed(2)} ZiG per dollar`}
+        onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
+        onPress={e => {
+          if (!points.length) return;
+          const x = e.nativeEvent.locationX;
+          let best = 0;
+          points.forEach((p, i) => {
+            if (Math.abs(p.x - x) < Math.abs(points[best].x - x)) best = i;
+          });
+          setIdx(best);
+        }}
+        style={{ height: H }}
+      >
+        {width > 0 ? (
+          <Svg width={width} height={H}>
+            <Line x1={0} x2={width} y1={H - 1} y2={H - 1} stroke={t.colors.border} strokeWidth={1} />
+            <Path d={d} stroke={t.colors.zig} strokeWidth={2} fill="none" strokeLinejoin="round" strokeLinecap="round" />
+            {points[sel] ? (
+              <>
+                <Line x1={points[sel].x} x2={points[sel].x} y1={0} y2={H} stroke={t.colors.borderStrong} strokeWidth={1} />
+                <Circle cx={points[sel].x} cy={points[sel].y} r={5} fill={t.colors.zig} stroke={t.colors.surface} strokeWidth={2} />
+              </>
+            ) : null}
+          </Svg>
+        ) : null}
+      </Pressable>
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  title: {
-    color: '#F9FAFB',
-    fontFamily: Fonts.heading,
-    fontSize: 16,
-    textAlign: 'center',
-    marginBottom: 12,
-  },
-  currentRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-    marginBottom: 12,
-  },
-  currentLabel: {
-    fontFamily: Fonts.body,
-    fontSize: 12,
-    color: '#9CA3AF',
-  },
-  currentValue: {
-    fontFamily: Fonts.number,
-    fontSize: 28,
-    color: Colors.accent.gold,
-  },
-  currentDate: {
-    fontFamily: Fonts.body,
-    fontSize: 12,
-    color: '#9CA3AF',
-  },
-  divider: {
-    height: 1,
-    backgroundColor: '#1F2937',
-    marginBottom: 8,
-  },
-  historyRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 4,
-  },
-  historyDate: {
-    fontFamily: Fonts.body,
-    fontSize: 13,
-    color: '#D1D5DB',
-  },
-  historyRate: {
-    fontFamily: Fonts.number,
-    fontSize: 13,
-    color: '#E5E7EB',
-  },
-  placeholderContainer: {
-    minHeight: 80,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  placeholderText: {
-    color: '#9CA3AF',
-    fontFamily: Fonts.body,
-    fontSize: 13,
-    textAlign: 'center',
-  },
-});
+const useStyles = makeStyles(t => ({
+  wrap: { gap: t.spacing.xs },
+  head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+}));
