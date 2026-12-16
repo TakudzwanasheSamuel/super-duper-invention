@@ -310,25 +310,31 @@ const MIGRATIONS: readonly ((tx: any) => void)[] = [
       );`
     );
     tx.executeSql('CREATE INDEX IF NOT EXISTS idx_transfers_timestamp ON transfers(timestamp);');
-    tx.executeSql(
-      `INSERT INTO wallets (name, method, currency, created_at)
-       SELECT ${WALLET_LABEL_SQL('m')} || ' ' || currency, m, currency, CAST(strftime('%s','now') AS INTEGER) * 1000
-       FROM (SELECT DISTINCT COALESCE(payment_method, 'cash') AS m, currency FROM transactions)
-       ORDER BY m, currency;`
-    );
-    tx.executeSql(
-      `INSERT INTO wallets (name, method, currency, created_at)
-       SELECT 'Cash ' || c, 'cash', c, CAST(strftime('%s','now') AS INTEGER) * 1000
-       FROM (SELECT COALESCE((SELECT primaryCurrency FROM users ORDER BY id DESC LIMIT 1), 'USD') AS c)
-       WHERE NOT EXISTS (SELECT 1 FROM wallets WHERE method = 'cash' AND currency = c);`
-    );
-    tx.executeSql(
-      `UPDATE transactions SET wallet_id = (
-         SELECT w.id FROM wallets w
-         WHERE w.method = COALESCE(transactions.payment_method, 'cash') AND w.currency = transactions.currency
-       );`
-    );
+    BACKFILL_WALLETS_SQL.forEach(sql => tx.executeSql(sql));
   },
+];
+
+/**
+ * Create a wallet for every payment method + currency used, make sure there
+ * is a cash wallet in the main currency, and point each transaction without a
+ * wallet at its wallet. Idempotent. Used by migration v6 and by restoring a
+ * backup made before wallets existed.
+ */
+export const BACKFILL_WALLETS_SQL: readonly string[] = [
+  `INSERT INTO wallets (name, method, currency, created_at)
+   SELECT ${WALLET_LABEL_SQL('m')} || ' ' || currency, m, currency, CAST(strftime('%s','now') AS INTEGER) * 1000
+   FROM (SELECT DISTINCT COALESCE(payment_method, 'cash') AS m, currency FROM transactions WHERE wallet_id IS NULL) u
+   WHERE NOT EXISTS (SELECT 1 FROM wallets w WHERE w.method = u.m AND w.currency = u.currency)
+   ORDER BY m, currency;`,
+  `INSERT INTO wallets (name, method, currency, created_at)
+   SELECT 'Cash ' || c, 'cash', c, CAST(strftime('%s','now') AS INTEGER) * 1000
+   FROM (SELECT COALESCE((SELECT primaryCurrency FROM users ORDER BY id DESC LIMIT 1), 'USD') AS c)
+   WHERE NOT EXISTS (SELECT 1 FROM wallets WHERE method = 'cash' AND currency = c);`,
+  `UPDATE transactions SET wallet_id = (
+     SELECT w.id FROM wallets w
+     WHERE w.method = COALESCE(transactions.payment_method, 'cash') AND w.currency = transactions.currency
+     ORDER BY w.archived, w.id LIMIT 1
+   ) WHERE wallet_id IS NULL;`,
 ];
 
 /** SQL CASE that turns a payment-method column into its display label. */

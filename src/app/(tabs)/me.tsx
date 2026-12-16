@@ -6,6 +6,7 @@ import { ExchangeRateCard } from '@/components/me/ExchangeRateCard';
 import { ProfileCard } from '@/components/me/ProfileCard';
 import { SecurityCard } from '@/components/me/SecurityCard';
 import { AppearanceCard } from '@/components/me/AppearanceCard';
+import { DataCard } from '@/components/me/DataCard';
 import { useUserStore } from '@/store/useUserStore';
 
 export default function MeScreen() {
@@ -24,6 +25,9 @@ export default function MeScreen() {
 
       <SectionHeader title="Preferences" />
       <AppearanceCard />
+
+      <SectionHeader title="Backup & export" />
+      <DataCard />
 
       <SectionHeader title="Account" />
       <ProfileCard />

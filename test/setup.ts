@@ -66,6 +66,35 @@ jest.mock('expo-notifications', () => ({
   AndroidImportance: { DEFAULT: 3 },
 }));
 
+// In-memory file system + share sheet + document picker for backup tests.
+jest.mock('expo-file-system', () => {
+  const files = new Map<string, string>();
+  class File {
+    uri: string;
+    constructor(...parts: (string | { uri: string })[]) {
+      this.uri = parts.map(p => (typeof p === 'string' ? p : p.uri)).join('/');
+    }
+    create() {
+      files.set(this.uri, '');
+    }
+    write(text: string) {
+      files.set(this.uri, text);
+    }
+    async text() {
+      if (!files.has(this.uri)) throw new Error('missing file');
+      return files.get(this.uri)!;
+    }
+  }
+  return { __files: files, File, Paths: { cache: { uri: 'file:///cache' }, document: { uri: 'file:///docs' } } };
+});
+jest.mock('expo-sharing', () => ({
+  isAvailableAsync: jest.fn(async () => true),
+  shareAsync: jest.fn(async () => {}),
+}));
+jest.mock('expo-document-picker', () => ({
+  getDocumentAsync: jest.fn(async () => ({ canceled: true, assets: null })),
+}));
+
 jest.mock('expo-haptics', () => ({
   impactAsync: jest.fn(() => Promise.resolve()),
   notificationAsync: jest.fn(() => Promise.resolve()),
