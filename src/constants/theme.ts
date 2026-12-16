@@ -1,22 +1,28 @@
+/**
+ * Legacy colour/font constants.
+ *
+ * New code should use `useTheme()` / `makeStyles()` from `@/theme`. These
+ * values are kept so screens that have not been moved to the theme yet still
+ * render in the Msasa Dusk palette with the bundled fonts.
+ */
+import { dusk } from '@/theme/palette';
+import { FontFamily } from '@/theme/tokens';
+
 export const Colors = {
-  // Primary app background – deep blue‑charcoal, not pure black
-  background: '#111827',
-  // Surface / card background – slightly lighter for contrast
-  secondary: '#1F2937',
+  background: dusk.background,
+  secondary: dusk.surface,
   accent: {
-    // Primary accent for CTAs and ZiG
-    gold: '#FFB100',
-    // Secondary accent for USD and highlights
-    blue: '#38BDF8',
-    // Supporting accent colors for visualizations
-    green: '#22C55E',
-    orange: '#F97316',
+    gold: dusk.primary,
+    blue: dusk.info,
+    green: dusk.usd,
+    orange: dusk.primaryAlt,
   },
 };
 
 export const Fonts = {
-  heading: 'DMSans-Regular',
-  body: 'JetBrainsMono-Regular',
+  heading: FontFamily.displaySemi,
+  body: FontFamily.body,
+  number: FontFamily.displayMedium,
 };
 
 export const FontSize = {

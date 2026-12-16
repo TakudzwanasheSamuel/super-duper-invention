@@ -188,7 +188,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   balanceValue: {
-    fontFamily: 'JetBrainsMono_400Regular',
+    fontFamily: Fonts.number,
     fontSize: 18,
   },
   usdValue: {

@@ -75,7 +75,7 @@ const styles = StyleSheet.create({
     color: '#9CA3AF',
   },
   currentValue: {
-    fontFamily: 'JetBrainsMono_400Regular',
+    fontFamily: Fonts.number,
     fontSize: 28,
     color: Colors.accent.gold,
   },
@@ -100,7 +100,7 @@ const styles = StyleSheet.create({
     color: '#D1D5DB',
   },
   historyRate: {
-    fontFamily: 'JetBrainsMono_400Regular',
+    fontFamily: Fonts.number,
     fontSize: 13,
     color: '#E5E7EB',
   },

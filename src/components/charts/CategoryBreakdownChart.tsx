@@ -103,7 +103,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   totalValue: {
-    fontFamily: 'JetBrainsMono_400Regular',
+    fontFamily: Fonts.number,
     color: Colors.accent.gold,
   },
   stackedTrack: {
@@ -135,7 +135,7 @@ const styles = StyleSheet.create({
     color: '#F9FAFB',
   },
   percentText: {
-    fontFamily: 'JetBrainsMono_400Regular',
+    fontFamily: Fonts.number,
     fontSize: 12,
     color: '#9CA3AF',
     width: 40,
@@ -143,7 +143,7 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   amountText: {
-    fontFamily: 'JetBrainsMono_400Regular',
+    fontFamily: Fonts.number,
     fontSize: 14,
     color: Colors.accent.gold,
   },

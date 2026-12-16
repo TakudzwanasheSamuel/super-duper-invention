@@ -1,14 +1,38 @@
-import { useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
+import * as SplashScreen from 'expo-splash-screen';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { DatabaseProvider } from '@/api/db';
 import { useUserStore } from '@/store/useUserStore';
 import { useAppBootstrap } from '@/hooks/useAppBootstrap';
 import { useAutoLock } from '@/hooks/useAutoLock';
-import { Colors } from '@/constants/theme';
+import { useAppFonts } from '@/hooks/useAppFonts';
+import { ThemeProvider, useTheme } from '@/theme';
+import { ToastProvider } from '@/components/ui';
+
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
-  const { ready, hasPin } = useAppBootstrap();
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <ThemeProvider>
+          <ToastProvider>
+            <AppNavigator />
+          </ToastProvider>
+        </ThemeProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
+  );
+}
+
+function AppNavigator() {
+  const { ready: dataReady, hasPin } = useAppBootstrap();
+  const fontsReady = useAppFonts();
+  const ready = dataReady && fontsReady;
+  const { colors } = useTheme();
   const isFirstLaunch = useUserStore(s => s.isFirstLaunch);
   const isUnlocked = useUserStore(s => s.isUnlocked);
   const router = useRouter();
@@ -33,6 +57,10 @@ export default function RootLayout() {
   // The `inAuthGroup` guard prevents fighting navigation while the user is
   // already moving through the auth flow.
   useEffect(() => {
+    if (ready) SplashScreen.hideAsync().catch(() => {});
+  }, [ready]);
+
+  useEffect(() => {
     if (!ready) return;
 
     if (isFirstLaunch) {
@@ -55,19 +83,25 @@ export default function RootLayout() {
       <View
         style={{
           flex: 1,
-          backgroundColor: Colors.background,
+          backgroundColor: colors.background,
           justifyContent: 'center',
           alignItems: 'center',
         }}
       >
-        <ActivityIndicator size="large" color={Colors.accent.gold} />
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
 
   return (
     <DatabaseProvider>
-      <Stack screenOptions={{ headerShown: false }}>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: colors.background },
+          animation: 'fade',
+        }}
+      >
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="(auth)" />
       </Stack>

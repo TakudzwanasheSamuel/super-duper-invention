@@ -90,7 +90,7 @@ const styles = StyleSheet.create({
     color: '#9CA3AF',
   },
   currentRate: {
-    fontFamily: 'JetBrainsMono_400Regular',
+    fontFamily: Fonts.number,
     fontSize: 32,
     color: Colors.accent.gold,
     marginVertical: 10,

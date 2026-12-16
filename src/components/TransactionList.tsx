@@ -153,7 +153,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   amountText: {
-    fontFamily: 'JetBrainsMono_400Regular',
+    fontFamily: Fonts.number,
     fontSize: 14,
   },
 });
