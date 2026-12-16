@@ -35,14 +35,27 @@ export function insert(sql: string, params: Param[] = []): number {
   return first<{ id: number }>('SELECT last_insert_rowid() AS id')!.id;
 }
 
-/** Run several writes atomically. */
+let depth = 0;
+
+/** Run several writes atomically. Nested calls join the outer transaction. */
 export function atomically<T>(fn: () => T): T {
+  if (depth > 0) {
+    depth++;
+    try {
+      return fn();
+    } finally {
+      depth--;
+    }
+  }
   run('BEGIN;');
+  depth = 1;
   try {
     const out = fn();
+    depth = 0;
     run('COMMIT;');
     return out;
   } catch (e) {
+    depth = 0;
     try {
       run('ROLLBACK;');
     } catch {

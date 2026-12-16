@@ -11,6 +11,7 @@ import {
   updateIou,
 } from '@/api/ious';
 import { replaceReminders, ReminderRequest } from '@/features/notifications/notify';
+import { NewSplit, saveSplit } from '@/features/split/split';
 import { formatCurrency } from '@/utils/finance';
 import { useCategoryStore } from './useCategoryStore';
 import { useTransactionStore } from './useTransactionStore';
@@ -25,6 +26,8 @@ type Actions = {
   reopen: (id: number) => void;
   update: (id: number, patch: { person?: string; note?: string; dueAt?: number | null }) => void;
   remove: (id: number) => void;
+  /** Split a bill you paid: your share is spending, the rest become IOUs. */
+  split: (s: NewSplit) => number[];
 };
 
 export const IOU_REMINDER_PREFIX = 'iou-';
@@ -97,5 +100,11 @@ export const useIouStore = create<State & Actions>((set, get) => ({
   remove: id => {
     deleteIou(id);
     afterChange(get);
+  },
+
+  split: s => {
+    const { iouIds } = saveSplit(s);
+    afterChange(get);
+    return iouIds;
   },
 }));

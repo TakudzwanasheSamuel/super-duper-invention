@@ -16,6 +16,7 @@ import {
   useToast,
 } from '@/components/ui';
 import { WalletPicker, walletsIn } from '@/components/wallets/WalletPicker';
+import { SplitBillSheet } from './SplitBillSheet';
 import { dueLabel, Iou, iouTotals, listPayments, recentPeople } from '@/api/ious';
 import type { IouDirection } from '@/api/db';
 import { useIouStore } from '@/store/useIouStore';
@@ -32,6 +33,7 @@ export function Ious() {
   const styles = useStyles();
   const ious = useIouStore(s => s.ious);
   const [creating, setCreating] = useState(false);
+  const [splitting, setSplitting] = useState(false);
   const [openId, setOpenId] = useState<number | null>(null);
   const [showSettled, setShowSettled] = useState(false);
   const open = ious.filter(i => i.settled_at == null);
@@ -71,8 +73,17 @@ export function Ious() {
             {showSettled ? settled.map(i => <IouRowView key={i.id} iou={i} onPress={() => setOpenId(i.id)} />) : null}
           </View>
         )}
+        <Button
+          label="Split a bill"
+          icon="people-outline"
+          variant="secondary"
+          size="sm"
+          onPress={() => setSplitting(true)}
+          style={styles.split}
+        />
       </Card>
       <NewIouSheet visible={creating} onClose={() => setCreating(false)} />
+      <SplitBillSheet visible={splitting} onClose={() => setSplitting(false)} />
       <IouDetailSheet iou={ious.find(i => i.id === openId) ?? null} onClose={() => setOpenId(null)} />
     </View>
   );
@@ -446,6 +457,7 @@ function HistoryLine({ label, value }: { label: string; value: string }) {
 const useStyles = makeStyles(t => ({
   wrap: { gap: t.spacing.lg },
   list: { gap: t.spacing.md },
+  split: { marginTop: t.spacing.md, alignSelf: 'center' },
   totals: { flexDirection: 'row', gap: t.spacing.md },
   total: {
     flex: 1,
