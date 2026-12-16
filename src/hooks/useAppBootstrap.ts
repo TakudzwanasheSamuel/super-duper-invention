@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { initDB } from '@/api/db';
 import { openLegacyDatabase } from '@/api/sqliteCompat';
-import { useUserStore } from '@/store/useUserStore';
+import { parseThemeMode, THEME_PREF_KEY, useUserStore } from '@/store/useUserStore';
 import { useCategoryStore } from '@/store/useCategoryStore';
 import { useTransactionStore } from '@/store/useTransactionStore';
 import { useRateStore } from '@/store/useRateStore';
@@ -10,6 +10,7 @@ import { useSubscriptionStore } from '@/store/useSubscriptionStore';
 import { useGroceryStore } from '@/store/useGroceryStore';
 import { useInsightsStore } from '@/store/useInsightsStore';
 import { PIN_KEY } from '@/constants/auth';
+import { getPref } from '@/api/prefs';
 
 const db = openLegacyDatabase('dark-luxury.db');
 
@@ -33,6 +34,7 @@ export function useAppBootstrap() {
 
   useEffect(() => {
     initDB();
+    useUserStore.getState().hydrateThemeMode(parseThemeMode(getPref(THEME_PREF_KEY)));
 
     SecureStore.getItemAsync(PIN_KEY).then(stored => {
       setHasPin(!!stored);

@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   View,
   Text,
-  Switch,
   StyleSheet,
   TextInput,
   TouchableOpacity,
@@ -19,18 +18,11 @@ import { PIN_KEY } from '@/constants/auth';
 const db = openLegacyDatabase('dark-luxury.db');
 
 export default function SettingsScreen() {
-  const { themeMode, setThemeMode, userName, setUserName, primaryCurrency } =
-    useUserStore();
+  const { userName, setUserName, primaryCurrency } = useUserStore();
   const [nameInput, setNameInput] = useState(userName);
   const [currentPin, setCurrentPin] = useState('');
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
-
-  const isHachiMode = themeMode === 'Hachi';
-
-  const toggleTheme = () => {
-    setThemeMode(isHachiMode ? 'Standard' : 'Hachi');
-  };
 
   const handleSaveName = () => {
     const trimmed = nameInput.trim();
@@ -98,16 +90,6 @@ export default function SettingsScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.title}>Theme</Text>
-        <View style={styles.optionRow}>
-          <Text style={styles.optionText}>Hachi Mode</Text>
-          <Switch
-            value={isHachiMode}
-            onValueChange={toggleTheme}
-            trackColor={{ false: '#767577', true: Colors.accent.gold }}
-            thumbColor={isHachiMode ? Colors.accent.gold : '#f4f3f4'}
-          />
-        </View>
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Profile</Text>

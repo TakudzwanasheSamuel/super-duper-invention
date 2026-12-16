@@ -2,6 +2,26 @@ import { initFakeSqlite, resetFakeSqlite } from './fakeSqlite';
 
 jest.mock('expo-sqlite', () => require('./fakeSqlite'));
 
+// Icon fonts load asynchronously and trigger act() warnings; render a stub
+// that keeps the glyph name so tests can still assert on it.
+jest.mock('@expo/vector-icons', () => {
+  const React = require('react');
+  const { Text } = require('react-native');
+  const make = (family: string) => {
+    const Icon = ({ name, testID }: { name: string; testID?: string }) =>
+      React.createElement(Text, { testID: testID ?? `icon-${name}` }, '');
+    Icon.displayName = family;
+    Icon.glyphMap = new Proxy({}, { get: () => 0 });
+    return Icon;
+  };
+  return {
+    Ionicons: make('Ionicons'),
+    MaterialIcons: make('MaterialIcons'),
+    MaterialCommunityIcons: make('MaterialCommunityIcons'),
+    FontAwesome: make('FontAwesome'),
+  };
+});
+
 jest.mock('expo-haptics', () => ({
   impactAsync: jest.fn(() => Promise.resolve()),
   notificationAsync: jest.fn(() => Promise.resolve()),

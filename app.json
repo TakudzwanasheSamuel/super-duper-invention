@@ -8,8 +8,8 @@
     "scheme": "mybudget",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
-    "primaryColor": "#0B1120",
-    "backgroundColor": "#0B1120",
+    "primaryColor": "#0F0D1A",
+    "backgroundColor": "#0F0D1A",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.mybudget.app",
@@ -22,7 +22,7 @@
       "package": "com.mybudget.app",
       "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#0B1120",
+        "backgroundColor": "#0F0D1A",
         "foregroundImage": "./assets/images/logo.png",
         "monochromeImage": "./assets/images/logo.png"
       },
@@ -69,7 +69,7 @@
     },
     "notification": {
       "icon": "./assets/images/logo.png",
-      "color": "#0B1120",
+      "color": "#FF6B4A",
       "androidMode": "default"
     },
     "plugins": [
@@ -80,9 +80,9 @@
           "image": "./assets/images/logo.png",
           "imageWidth": 220,
           "resizeMode": "contain",
-          "backgroundColor": "#0B1120",
+          "backgroundColor": "#0F0D1A",
           "dark": {
-            "backgroundColor": "#0B1120"
+            "backgroundColor": "#0F0D1A"
           }
         }
       ],
@@ -90,7 +90,7 @@
         "expo-notifications",
         {
           "icon": "./assets/images/logo.png",
-          "color": "#0B1120",
+          "color": "#FF6B4A",
           "defaultChannel": "default"
         }
       ],

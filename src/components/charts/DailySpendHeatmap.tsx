@@ -117,7 +117,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.accent.gold,
   },
   amountText: {
-    fontFamily: 'JetBrainsMono_400Regular',
+    fontFamily: Fonts.number,
     fontSize: 12,
     color: '#F9FAFB',
     width: 92,
