@@ -80,6 +80,29 @@ export interface GoalRow {
   created_at: number;
 }
 
+export type IouDirection = 'lent' | 'borrowed';
+
+export interface IouRow {
+  id: number;
+  person: string;
+  direction: IouDirection;
+  amount: number;
+  currency: 'USD' | 'ZiG';
+  note: string;
+  tx_id: number | null;
+  due_at: number | null;
+  settled_at: number | null;
+  created_at: number;
+}
+
+export interface IouPaymentRow {
+  id: number;
+  iou_id: number;
+  amount: number;
+  tx_id: number | null;
+  timestamp: number;
+}
+
 export interface WalletRow {
   id: number;
   name: string;
@@ -327,6 +350,34 @@ const MIGRATIONS: readonly ((tx: any) => void)[] = [
     tx.executeSql('ALTER TABLE subscriptions ADD COLUMN wallet_id INTEGER REFERENCES wallets(id);');
     tx.executeSql('ALTER TABLE subscriptions ADD COLUMN last_paid_month TEXT;');
     tx.executeSql('ALTER TABLE subscriptions ADD COLUMN auto_log INTEGER NOT NULL DEFAULT 0;');
+  },
+
+  // v8 — IOUs: money lent to or borrowed from people, paid back over time.
+  (tx) => {
+    tx.executeSql(
+      `CREATE TABLE ious (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        person TEXT NOT NULL,
+        direction TEXT NOT NULL CHECK(direction IN ('lent', 'borrowed')),
+        amount INTEGER NOT NULL CHECK(amount > 0),
+        currency TEXT NOT NULL CHECK(currency IN ('USD', 'ZiG')),
+        note TEXT NOT NULL DEFAULT '',
+        tx_id INTEGER,
+        due_at INTEGER,
+        settled_at INTEGER,
+        created_at INTEGER NOT NULL
+      );`
+    );
+    tx.executeSql(
+      `CREATE TABLE iou_payments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        iou_id INTEGER NOT NULL REFERENCES ious(id) ON DELETE CASCADE,
+        amount INTEGER NOT NULL CHECK(amount > 0),
+        tx_id INTEGER,
+        timestamp INTEGER NOT NULL
+      );`
+    );
+    tx.executeSql('CREATE INDEX IF NOT EXISTS idx_iou_payments_iou ON iou_payments(iou_id);');
   },
 ];
 

@@ -18,6 +18,8 @@ export const BACKUP_TABLES = [
   'savings_goals',
   'category_budgets',
   'goals',
+  'ious',
+  'iou_payments',
 ] as const;
 
 export const BACKUP_APP = 'myBudget';

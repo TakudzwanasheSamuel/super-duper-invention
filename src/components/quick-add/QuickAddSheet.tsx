@@ -42,7 +42,7 @@ import { useTransactionStore } from '@/store/useTransactionStore';
 import { useRateStore } from '@/store/useRateStore';
 import { useUserStore } from '@/store/useUserStore';
 import { useWalletStore } from '@/store/useWalletStore';
-import { convertAmountCents, formatCurrency, isNonSpendCategoryName } from '@/utils/finance';
+import { convertAmountCents, formatCurrency, isIouCategoryName, isNonSpendCategoryName } from '@/utils/finance';
 import { frequentTransactions, Suggestion } from '@/api/queries';
 import { useBudgetStore } from '@/store/useBudgetStore';
 import { budgetAlert, BudgetAlert, monthInfo, toPrimaryCents } from '@/features/budget/compute';
@@ -82,7 +82,11 @@ export function QuickAddSheet({ onClose }: { onClose: () => void }) {
   // Repeated spends from the last 60 days, for one-tap "same again".
   const [suggestions] = useState<Suggestion[]>(() => frequentTransactions(Date.now() - 60 * 864e5));
 
-  const ofType = useMemo(() => categories.filter(c => c.type === draft.type), [categories, draft.type]);
+  // IOUs are logged from Plan › Lent & borrowed, so they stay out of the picker.
+  const ofType = useMemo(
+    () => categories.filter(c => c.type === draft.type && !isIouCategoryName(c.name)),
+    [categories, draft.type],
+  );
   const cents = entryToCents(draft.entry);
   const accent = draft.type === 'income' ? t.colors.success : t.colors.primary;
   const currencyColor = draft.currency === 'USD' ? t.colors.usd : t.colors.zig;

@@ -6,6 +6,7 @@ import { Card, Screen, SectionHeader } from '@/components/ui';
 import { MonthlyBudgetCard } from '@/components/plan/MonthlyBudgetCard';
 import { CategoryBudgets } from '@/components/plan/CategoryBudgets';
 import { Goals } from '@/components/plan/Goals';
+import { Ious } from '@/components/plan/Ious';
 import { monthInfo } from '@/features/budget/compute';
 
 export default function PlanScreen() {
@@ -15,6 +16,7 @@ export default function PlanScreen() {
       <MonthlyBudgetCard />
       <CategoryBudgets />
       <Goals />
+      <Ious />
 
       <SectionHeader title="How you pay" />
       <Card>

@@ -1,5 +1,5 @@
 import type { CategoryCurrencyTotal, Currency, TypeCurrencyTotal } from '@/api/queries';
-import { convertAmountCents, isNonSpendCategoryName } from '@/utils/finance';
+import { convertAmountCents, isIouCategoryName, isNonSpendCategoryName } from '@/utils/finance';
 import { MONTHS_LONG } from '@/utils/dates';
 
 export type Money = { cents: number; currency: Currency };
@@ -68,6 +68,8 @@ export function spendByCategory(
     const c = convertAmountCents(r.total, r.currency, primary, rate);
     byCategory.set(r.category_id, (byCategory.get(r.category_id) ?? 0) + c);
     const name = r.category_id != null ? categoryNames.get(r.category_id) : undefined;
+    // Lending and borrowing is neither spending nor saving.
+    if (isIouCategoryName(name)) continue;
     if (isNonSpendCategoryName(name)) saved += c;
     else spent += c;
   }

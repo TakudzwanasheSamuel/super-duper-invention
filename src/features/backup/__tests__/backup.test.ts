@@ -1,3 +1,4 @@
+import { createIou, recordPayment } from '@/api/ious';
 import { initDB, SCHEMA_VERSION } from '@/api/db';
 import { all, run } from '@/api/sql';
 import { createTransfer, createWallet, listWallets, resolveWalletId } from '@/api/wallets';
@@ -23,6 +24,8 @@ function seed() {
   );
   createTransfer({ from: eco, to: cash, amountFrom: 1000, amountTo: 1000, note: 'Cash out', timestamp: new Date(2026, 11, 16, 10).getTime() });
   run("INSERT INTO goals (name, icon, target_cents, saved_cents, currency, created_at) VALUES ('Phone', 'flag', 10000, 2000, 'USD', 1)");
+  const iou = createIou({ person: 'Tendai', direction: 'lent', amount: 2000, currency: 'USD', walletId: cash, timestamp: 5 });
+  recordPayment(iou, 500, cash, 6);
   setPref('themeMode', 'light');
 }
 
@@ -42,6 +45,8 @@ describe('backup round trip', () => {
     restoreBackup(backup);
 
     expect(snapshot()).toBe(before);
+    expect(backup.tables.ious).toHaveLength(1);
+    expect(backup.tables.iou_payments).toHaveLength(1);
     expect(backup).toMatchObject({ app: 'myBudget', format: 1, schemaVersion: SCHEMA_VERSION, exportedAt: 123 });
   });
 
@@ -95,7 +100,7 @@ describe('validateBackup', () => {
     seed();
     const r = validateBackup(JSON.parse(JSON.stringify(createBackup())));
     expect(r.ok).toBe(true);
-    if (r.ok) expect(r.counts).toMatchObject({ transactions: 1, transfers: 1, goals: 1 });
+    if (r.ok) expect(r.counts).toMatchObject({ transactions: 3, transfers: 1, goals: 1, ious: 1, iou_payments: 1 });
   });
 });
 
