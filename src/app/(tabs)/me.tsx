@@ -5,6 +5,7 @@ import { Card, Screen, SectionHeader } from '@/components/ui';
 import { ExchangeRateCard } from '@/components/me/ExchangeRateCard';
 import { ProfileCard } from '@/components/me/ProfileCard';
 import { SecurityCard } from '@/components/me/SecurityCard';
+import { AppearanceCard } from '@/components/me/AppearanceCard';
 import { useUserStore } from '@/store/useUserStore';
 
 export default function MeScreen() {
@@ -20,6 +21,9 @@ export default function MeScreen() {
       <Card>
         <CategoryManager />
       </Card>
+
+      <SectionHeader title="Preferences" />
+      <AppearanceCard />
 
       <SectionHeader title="Account" />
       <ProfileCard />

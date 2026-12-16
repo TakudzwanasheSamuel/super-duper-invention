@@ -47,7 +47,6 @@ function createTransaction<T = any>(db: SQLiteDatabase): LegacyTransaction<T> {
       } catch (error) {
         const handled = errorCallback?.(this, error);
         if (!handled) {
-          // eslint-disable-next-line no-console
           console.error('SQLite executeSql error:', error);
         }
       }

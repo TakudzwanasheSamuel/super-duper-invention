@@ -1,110 +1,98 @@
-import { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { Image } from 'expo-image';
+import React, { useState } from 'react';
+import { Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { makeStyles, useTheme } from '@/theme';
+import { AppText, Button, CurrencyBadge, TextField } from '@/components/ui';
+import { OnboardingLayout } from '@/components/onboarding/OnboardingLayout';
 import { useUserStore } from '@/store/useUserStore';
-import { Colors, Fonts } from '@/constants/theme';
-import { openLegacyDatabase } from '@/api/sqliteCompat';
+import { useRateStore } from '@/store/useRateStore';
+import { useTransactionStore } from '@/store/useTransactionStore';
+import { upsertUser } from '@/features/onboarding';
+import { parseRate } from '@/components/me/ExchangeRateCard';
 
-const db = openLegacyDatabase('dark-luxury.db');
+const OPTIONS = [
+  { value: 'USD' as const, title: 'US dollars', blurb: 'Most of my money and prices are in USD' },
+  { value: 'ZiG' as const, title: 'ZiG', blurb: 'Most of my money and prices are in ZiG' },
+];
 
 export default function CurrencyScreen() {
+  const t = useTheme();
+  const styles = useStyles();
   const router = useRouter();
-  const { primaryCurrency, setPrimaryCurrency, userName } = useUserStore();
-  const [selectedCurrency, setSelectedCurrency] = useState(primaryCurrency);
+  const { primaryCurrency, setPrimaryCurrency } = useUserStore();
+  const [selected, setSelected] = useState(primaryCurrency);
+  const [rate, setRate] = useState('');
+  const [error, setError] = useState<string>();
 
-  const handleSelectCurrency = (currency: 'USD' | 'ZiG') => {
-    setSelectedCurrency(currency);
-  };
-
-  const handleContinue = () => {
-    setPrimaryCurrency(selectedCurrency);
-    db.transaction(tx => {
-      tx.executeSql('UPDATE users SET primaryCurrency = ? WHERE userName = ?', [selectedCurrency, userName]);
-    });
+  const next = () => {
+    if (rate.trim()) {
+      const r = parseRate(rate);
+      if (!r) return setError('Enter a rate above 0, or leave it blank');
+      useRateStore.getState().updateRate(r);
+      useTransactionStore.setState({ currentExchangeRate: r });
+    }
+    setPrimaryCurrency(selected);
+    upsertUser({ primaryCurrency: selected });
     router.push('/(auth)/finalize');
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.logoContainer}>
-        <Image
-          source={require('../../../assets/images/logo.png')}
-          style={styles.logo}
-          contentFit="contain"
-        />
-      </View>
-      <Text style={styles.title}>Primary Currency</Text>
-      <View style={styles.toggleContainer}>
-        <TouchableOpacity
-          style={[
-            styles.toggleButton,
-            selectedCurrency === 'USD' && { backgroundColor: Colors.accent.blue },
-          ]}
-          onPress={() => handleSelectCurrency('USD')}>
-          <Text style={styles.toggleText}>USD</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[
-            styles.toggleButton,
-            selectedCurrency === 'ZiG' && { backgroundColor: Colors.accent.gold },
-          ]}
-          onPress={() => handleSelectCurrency('ZiG')}>
-          <Text style={styles.toggleText}>ZiG</Text>
-        </TouchableOpacity>
-      </View>
-      <TouchableOpacity style={styles.button} onPress={handleContinue}>
-        <Text style={styles.buttonText}>Continue</Text>
-      </TouchableOpacity>
-    </View>
+    <OnboardingLayout
+      step={2}
+      showLogo={false}
+      title="Your main currency"
+      subtitle="Totals and budgets show in this. You can log in either currency any time."
+      footer={<Button label="Continue" size="lg" fullWidth onPress={next} />}
+    >
+      {OPTIONS.map(o => {
+        const on = selected === o.value;
+        const color = o.value === 'USD' ? t.colors.usd : t.colors.zig;
+        return (
+          <Pressable
+            key={o.value}
+            testID={`currency-${o.value}`}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on }}
+            accessibilityLabel={o.title}
+            onPress={() => setSelected(o.value)}
+            style={[styles.option, on && { borderColor: color, backgroundColor: o.value === 'USD' ? t.colors.usdSoft : t.colors.zigSoft }]}
+          >
+            <CurrencyBadge currency={o.value} />
+            <View style={styles.flex}>
+              <AppText variant="heading">{o.title}</AppText>
+              <AppText variant="caption" tone="muted">
+                {o.blurb}
+              </AppText>
+            </View>
+            <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={22} color={on ? color : t.colors.textFaint} />
+          </Pressable>
+        );
+      })}
+      <TextField
+        label="Today's rate: ZiG per US$1 (optional)"
+        hint="Used to convert between currencies. Update it any time under Me."
+        placeholder="e.g. 26.80"
+        keyboardType="decimal-pad"
+        value={rate}
+        onChangeText={v => (setRate(v), setError(undefined))}
+        error={error}
+        testID="rate-input"
+      />
+    </OnboardingLayout>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logoContainer: {
-    alignItems: 'center',
-    marginBottom: 24,
-  },
-  logo: {
-    width: 140,
-    height: 140,
-  },
-  title: {
-    fontFamily: Fonts.heading,
-    fontSize: 36,
-    color: 'white',
-    marginBottom: 40,
-  },
-  toggleContainer: {
+const useStyles = makeStyles(t => ({
+  option: {
     flexDirection: 'row',
-    marginBottom: 40,
+    alignItems: 'center',
+    gap: t.spacing.md,
+    padding: t.spacing.lg,
+    borderRadius: t.radius.xl,
+    borderWidth: 1.5,
+    borderColor: t.colors.border,
+    backgroundColor: t.colors.surface,
   },
-  toggleButton: {
-    paddingVertical: 15,
-    paddingHorizontal: 40,
-    borderRadius: 30,
-    marginHorizontal: 10,
-    backgroundColor: Colors.secondary,
-  },
-  toggleText: {
-    fontFamily: Fonts.heading,
-    fontSize: 18,
-    color: 'white',
-  },
-  button: {
-    backgroundColor: Colors.accent.gold,
-    padding: 15,
-    borderRadius: 10,
-  },
-  buttonText: {
-    fontFamily: Fonts.heading,
-    fontSize: 18,
-    color: Colors.background,
-  },
-});
+  flex: { flex: 1, gap: 2 },
+}));

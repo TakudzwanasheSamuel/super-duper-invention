@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import { PaymentMethod } from '@/constants/paymentMethods';
+import { convertAmountCents } from '@/utils/finance';
 import { openLegacyDatabase } from '@/api/sqliteCompat';
 import { GroceryItemRow } from '@/api/db';
 import { useTransactionStore } from './useTransactionStore';
@@ -18,7 +20,8 @@ type Actions = {
   updateGroceryItem: (item: GroceryItemRow) => void;
   deleteGroceryItem: (id: number) => void;
   resetList: () => void;
-  finalizeShopping: () => void;
+  /** Logs ticked items as one Groceries expense and unticks them. Returns the transaction id. */
+  finalizeShopping: (opts?: { method?: PaymentMethod }) => number | null;
 };
 
 export const useGroceryStore = create<State & Actions>((set, get) => ({
@@ -104,7 +107,7 @@ export const useGroceryStore = create<State & Actions>((set, get) => ({
     });
   },
 
-  finalizeShopping: () => {
+  finalizeShopping: (opts) => {
     const { groceryItems } = get();
     const { addTransaction } = useTransactionStore.getState();
     const { categories } = useCategoryStore.getState();
@@ -113,27 +116,32 @@ export const useGroceryStore = create<State & Actions>((set, get) => ({
 
     const checkedItems = groceryItems.filter(item => item.is_checked);
     if (checkedItems.length === 0) {
-      return; // No items to log
+      return null; // No items to log
     }
 
-    const total = checkedItems.reduce((sum, item) => sum + item.default_price, 0);
+    // Items can be priced in either currency; total in the primary one.
+    const total = checkedItems.reduce(
+      (sum, item) => sum + convertAmountCents(item.default_price, item.currency, primaryCurrency, lastRate || 1),
+      0,
+    );
 
     const groceriesCategory =
       categories.find(c => c.name === 'Groceries' && c.type === 'expense') ??
       categories.find(c => c.type === 'expense') ??
       null;
 
-    addTransaction({
+    const id = addTransaction({
       type: 'expense',
       amount: total,
       currency: primaryCurrency,
       rate: lastRate || 1.0,
       category_id: groceriesCategory ? groceriesCategory.id : null,
       note: 'Grocery Shopping',
-      payment_method: 'cash', // Or allow user to select
+      payment_method: opts?.method ?? 'cash',
       timestamp: Date.now(),
     });
 
     get().resetList(); // Uncheck all items after finalizing
+    return id;
   },
 }));
