@@ -30,7 +30,7 @@ export default function BudgetSummary() {
   const zigBalance =
     primaryCurrency === 'ZiG' ? remainingBalance : remainingBalance * rate;
 
-  const { monthCardSpend, monthCashSpend, monthSaved } = useMemo(() => {
+  const { monthCardSpend, monthCashSpend, monthSaved, monthTotalSpend } = useMemo(() => {
     const monthStart = startOfCurrentMonth();
     const categoryById = new Map<number, string>();
     categories.forEach(c => categoryById.set(c.id, c.name));
@@ -38,6 +38,10 @@ export default function BudgetSummary() {
     let cardCents = 0;
     let cashCents = 0;
     let savedCents = 0;
+    // Total spend counts every non-savings expense regardless of payment
+    // method, so an expense with a missing/unknown method still shows up in
+    // "Spent" instead of silently vanishing.
+    let spentCents = 0;
 
     for (const t of transactions) {
       if (t.timestamp < monthStart) continue;
@@ -48,7 +52,11 @@ export default function BudgetSummary() {
 
       if (isNonSpendCategoryName(name)) {
         savedCents += converted;
-      } else if (t.payment_method === 'card') {
+        continue;
+      }
+
+      spentCents += converted;
+      if (t.payment_method === 'card') {
         cardCents += converted;
       } else if (t.payment_method === 'cash') {
         cashCents += converted;
@@ -59,10 +67,9 @@ export default function BudgetSummary() {
       monthCardSpend: cardCents / 100,
       monthCashSpend: cashCents / 100,
       monthSaved: savedCents / 100,
+      monthTotalSpend: spentCents / 100,
     };
   }, [transactions, categories, primaryCurrency, rate]);
-
-  const monthTotalSpend = monthCardSpend + monthCashSpend;
 
   return (
     <View style={styles.container}>

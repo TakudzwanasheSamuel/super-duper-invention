@@ -7,6 +7,7 @@ import {
   TextInput,
   TouchableOpacity,
   Alert,
+  ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useUserStore } from '@/store/useUserStore';
@@ -18,7 +19,8 @@ import { PIN_KEY } from '@/constants/auth';
 const db = openLegacyDatabase('dark-luxury.db');
 
 export default function SettingsScreen() {
-  const { themeMode, setThemeMode, userName, setUserName } = useUserStore();
+  const { themeMode, setThemeMode, userName, setUserName, primaryCurrency } =
+    useUserStore();
   const [nameInput, setNameInput] = useState(userName);
   const [currentPin, setCurrentPin] = useState('');
   const [newPin, setNewPin] = useState('');
@@ -39,10 +41,26 @@ export default function SettingsScreen() {
 
     setUserName(trimmed);
 
+    // UPSERT: if onboarding never created a users row (or it was lost), an
+    // UPDATE would silently affect 0 rows and the name would revert to "Guest"
+    // on next launch. So check for an existing row first, then update or insert.
     db.transaction(tx => {
       tx.executeSql(
-        'UPDATE users SET userName = ? WHERE id = (SELECT id FROM users ORDER BY id DESC LIMIT 1)',
-        [trimmed]
+        'SELECT id FROM users ORDER BY id DESC LIMIT 1',
+        [],
+        (_, { rows }) => {
+          if (rows._array.length > 0) {
+            tx.executeSql('UPDATE users SET userName = ? WHERE id = ?', [
+              trimmed,
+              rows._array[0].id,
+            ]);
+          } else {
+            tx.executeSql(
+              'INSERT INTO users (userName, primaryCurrency) VALUES (?, ?)',
+              [trimmed, primaryCurrency],
+            );
+          }
+        },
       );
     });
 
@@ -75,7 +93,11 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <View style={styles.container}>
+      <ScrollView
+        contentContainerStyle={styles.container}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
         <Text style={styles.title}>Theme</Text>
         <View style={styles.optionRow}>
           <Text style={styles.optionText}>Hachi Mode</Text>
@@ -141,7 +163,7 @@ export default function SettingsScreen() {
             <Text style={styles.buttonText}>Change PIN</Text>
           </TouchableOpacity>
         </View>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -152,8 +174,8 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
   },
   container: {
-    flex: 1,
     padding: 20,
+    paddingBottom: 48,
     backgroundColor: Colors.background,
   },
   title: {

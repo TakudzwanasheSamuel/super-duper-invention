@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useRouter, useSegments } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
 import { DatabaseProvider } from '@/api/db';
 import { useUserStore } from '@/store/useUserStore';
@@ -12,7 +12,9 @@ export default function RootLayout() {
   const isFirstLaunch = useUserStore(s => s.isFirstLaunch);
   const isUnlocked = useUserStore(s => s.isUnlocked);
   const router = useRouter();
+  const segments = useSegments();
 
+  const inAuthGroup = segments[0] === '(auth)';
   const needsPinUnlock = ready && !isFirstLaunch && hasPin && !isUnlocked;
 
   // Re-lock the app after PIN_LOCK_TIMEOUT_MS of background time. Only enabled
@@ -20,13 +22,35 @@ export default function RootLayout() {
   // nothing to lock against.
   useAutoLock(ready && !isFirstLaunch && hasPin);
 
+  // Imperatively gate the initial route.
+  //
+  // Expo Router resolves the launch URL ("/") to (tabs)/index regardless of
+  // which <Stack.Screen> children we register, so conditionally rendering the
+  // groups is NOT enough to force onboarding — we have to redirect.
+  //
+  // - First launch  -> /(auth)/welcome
+  // - Has PIN, locked -> /(auth)/pin-lock
+  // The `inAuthGroup` guard prevents fighting navigation while the user is
+  // already moving through the auth flow.
   useEffect(() => {
-    if (needsPinUnlock) {
+    if (!ready) return;
+
+    if (isFirstLaunch) {
+      if (!inAuthGroup) router.replace('/(auth)/welcome');
+      return;
+    }
+
+    if (needsPinUnlock && !inAuthGroup) {
       router.replace('/(auth)/pin-lock');
     }
-  }, [needsPinUnlock, router]);
+  }, [ready, isFirstLaunch, needsPinUnlock, inAuthGroup, router]);
 
-  if (!ready) {
+  // While we're deciding/redirecting, show the spinner instead of letting the
+  // home screen flash for a frame.
+  const redirecting =
+    ready && !inAuthGroup && (isFirstLaunch || needsPinUnlock);
+
+  if (!ready || redirecting) {
     return (
       <View
         style={{
@@ -43,16 +67,10 @@ export default function RootLayout() {
 
   return (
     <DatabaseProvider>
-      {isFirstLaunch ? (
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="(auth)" />
-        </Stack>
-      ) : (
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="(auth)" />
-        </Stack>
-      )}
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="(auth)" />
+      </Stack>
     </DatabaseProvider>
   );
 }
