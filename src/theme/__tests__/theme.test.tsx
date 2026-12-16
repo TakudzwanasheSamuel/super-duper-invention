@@ -1,7 +1,7 @@
 import React from 'react';
 import { Text } from 'react-native';
 import { act, render, screen } from '@testing-library/react-native';
-import { buildTheme, daylight, dusk, ThemeProvider, useTheme } from '@/theme';
+import { buildTheme, daylight, dusk, ThemeProvider, useTheme, withAlpha } from '@/theme';
 import { parseThemeMode, useUserStore } from '@/store/useUserStore';
 import { getPref } from '@/api/prefs';
 import { initDB } from '@/api/db';
@@ -95,5 +95,12 @@ describe('ThemeProvider', () => {
     expect(parseThemeMode('Hachi')).toBe('dark');
     expect(parseThemeMode(null)).toBe('dark');
     expect(parseThemeMode('light')).toBe('light');
+  });
+});
+
+describe('withAlpha', () => {
+  it('converts hex to rgba and clamps alpha', () => {
+    expect(withAlpha('#FF6B4A', 0.5)).toBe('rgba(255,107,74,0.5)');
+    expect(withAlpha('#000000', 2)).toBe('rgba(0,0,0,1)');
   });
 });

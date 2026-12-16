@@ -5,6 +5,7 @@ import {
   convertAmountCents,
   formatCompactNumber,
   formatCurrency,
+  formatShare,
   isNonSpendCategoryName,
   startOfCurrentMonth,
 } from '../finance';
@@ -104,4 +105,14 @@ describe('startOfCurrentMonth', () => {
     expect(d.getHours()).toBe(0);
     expect(d.getMinutes()).toBe(0);
   });
+});
+
+describe('formatShare', () => {
+  it.each([
+    [0, '0%'],
+    [0.003, '<1%'],
+    [0.25, '25%'],
+    [1, '100%'],
+    [NaN, '0%'],
+  ])('%p -> %p', (share, out) => expect(formatShare(share)).toBe(out));
 });

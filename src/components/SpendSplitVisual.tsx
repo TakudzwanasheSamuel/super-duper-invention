@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTransactionStore } from '@/store/useTransactionStore';
 import { useUserStore } from '@/store/useUserStore';
 import { PAYMENT_METHOD_INFO, PAYMENT_METHODS, PaymentMethod } from '@/constants/paymentMethods';
-import { formatCurrency } from '@/utils/finance';
+import { formatCurrency, formatShare } from '@/utils/finance';
 import { makeStyles, useTheme } from '@/theme';
 import { AppText, EmptyState } from '@/components/ui';
 
@@ -55,7 +55,7 @@ export default function SpendSplitVisual() {
             {PAYMENT_METHOD_INFO[s.method].label}
           </AppText>
           <AppText variant="caption" tone="muted">
-            {Math.round(s.share * 100)}%
+            {formatShare(s.share)}
           </AppText>
           <AppText variant="number" style={styles.amount}>
             {formatCurrency(s.amount, primary)}

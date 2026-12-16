@@ -117,3 +117,10 @@ export function computeTodaySpend(
     .reduce((acc, t) => acc + convertAmountCents(t.amount, t.currency, primaryCurrency, rate), 0);
   return totalCents / 100;
 }
+
+/** Share (0–1) as a whole percent; tiny non-zero shares read "<1%", not "0%". */
+export function formatShare(share: number): string {
+  if (!Number.isFinite(share) || share <= 0) return '0%';
+  const pct = Math.round(share * 100);
+  return pct === 0 ? '<1%' : `${pct}%`;
+}

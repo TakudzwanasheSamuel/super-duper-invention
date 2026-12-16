@@ -99,7 +99,7 @@ export function MonthlyBudgetCard() {
 
         <View style={styles.flex}>
           <AppText variant="overline" tone="muted">
-            {m.label} · {m.daysLeft} {m.daysLeft === 1 ? 'day' : 'days'} left
+            Spent in {m.label}
           </AppText>
           <AmountText value={spent / 100} currency={primary} variant="display" testID="month-spent" />
           <AppText variant="caption" tone="muted">

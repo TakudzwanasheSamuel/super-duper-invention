@@ -10,7 +10,6 @@ import { useBudgetStore } from '@/store/useBudgetStore';
 import { useRateStore } from '@/store/useRateStore';
 import { useUserStore } from '@/store/useUserStore';
 import { convertAmountCents } from '@/utils/finance';
-import { monthInfo } from '@/features/budget/compute';
 
 type Currency = 'USD' | 'ZiG';
 
@@ -82,7 +81,7 @@ export function BalanceCard() {
           </AppText>
 
           <View style={styles.stats}>
-            <Stat icon="arrow-down" label={`In · ${monthInfo().label}`} value={conv(income)} currency={shown} tone="success" hide={hide} />
+            <Stat icon="arrow-down" label="In" value={conv(income)} currency={shown} tone="success" hide={hide} />
             <Stat icon="arrow-up" label="Out" value={conv(spent)} currency={shown} tone="danger" hide={hide} />
             <Stat icon="leaf" label="Saved" value={conv(saved)} currency={shown} tone="info" hide={hide} />
           </View>
@@ -143,7 +142,7 @@ const useStyles = makeStyles(t => ({
     right: -60,
     top: -90,
     backgroundColor: t.colors.primary,
-    opacity: t.isDark ? 0.16 : 0.12,
+    opacity: t.isDark ? 0.1 : 0.08,
   },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },

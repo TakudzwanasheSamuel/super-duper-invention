@@ -83,6 +83,18 @@ describe('RateHistoryChart', () => {
     expect(screen.getByText('Rate history')).toBeTruthy();
   });
 
+  it('says "No change" when the rate is flat', () => {
+    useRateStore.setState({
+      rateHistory: [
+        { id: 1, rate: 26.8, timestamp: new Date(2026, 11, 1).getTime() },
+        { id: 2, rate: 25, timestamp: new Date(2026, 11, 2).getTime() },
+        { id: 3, rate: 26.8, timestamp: new Date(2026, 11, 3).getTime() },
+      ],
+    });
+    renderWithProviders(<RateHistoryChart />);
+    expect(screen.getByText('No change since 1 Dec')).toBeTruthy();
+  });
+
   it('shows change and latest value', () => {
     useRateStore.setState({
       rateHistory: [

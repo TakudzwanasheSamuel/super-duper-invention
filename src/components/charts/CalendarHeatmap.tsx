@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { makeStyles, useTheme } from '@/theme';
+import { makeStyles, useTheme, withAlpha } from '@/theme';
 import { AppText } from '@/components/ui/AppText';
 
 const WEEK = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-export const HEAT_STEPS = [0.14, 0.32, 0.55, 0.8, 1] as const;
+export const HEAT_STEPS = [0.22, 0.4, 0.6, 0.8, 1] as const;
 
 /** Bucket a day's value into one of 5 steps (0 = no spend). Quantile-free: relative to the month max. */
 export function heatStep(value: number, max: number): number {
@@ -71,10 +71,8 @@ export function CalendarHeatmap({
                 style={[
                   styles.cell,
                   styles.day,
-                  {
-                    backgroundColor: step ? t.colors.primary : t.colors.surfaceSunken,
-                    opacity: step ? HEAT_STEPS[step - 1] : 1,
-                  },
+                  // Tint the background only, so the day number stays fully legible.
+                  { backgroundColor: step ? withAlpha(t.colors.primary, HEAT_STEPS[step - 1]) : t.colors.surfaceSunken },
                   day === today && styles.today,
                   day === active && { borderColor: t.colors.text, borderWidth: 2 },
                 ]}
@@ -98,7 +96,7 @@ export function CalendarHeatmap({
             Less
           </AppText>
           {HEAT_STEPS.map(o => (
-            <View key={o} style={[styles.swatch, { backgroundColor: t.colors.primary, opacity: o }]} />
+            <View key={o} style={[styles.swatch, { backgroundColor: withAlpha(t.colors.primary, o) }]} />
           ))}
           <AppText variant="caption" tone="faint">
             More

@@ -10,7 +10,7 @@ import { TransactionsBrowser } from '@/components/insights/TransactionsBrowser';
 import { useInsights } from '@/features/insights/useInsights';
 import { monthKey, monthLabel, shiftMonth, WEEKDAY_LONG } from '@/features/insights/compute';
 import { useUserStore } from '@/store/useUserStore';
-import { formatCompactNumber, formatCurrency } from '@/utils/finance';
+import { formatCompactNumber, formatCurrency, formatShare } from '@/utils/finance';
 
 export default function InsightsScreen({ now = new Date() }: { now?: Date }) {
   const t = useTheme();
@@ -107,7 +107,7 @@ export default function InsightsScreen({ now = new Date() }: { now?: Date }) {
               </AppText>
               {sel ? (
                 <AppText variant="caption" tone="faint">
-                  {Math.round(sel.share * 100)}%
+                  {formatShare(sel.share)}
                 </AppText>
               ) : null}
             </DonutChart>
@@ -121,7 +121,7 @@ export default function InsightsScreen({ now = new Date() }: { now?: Date }) {
                     testID={`legend-${key}`}
                     accessibilityRole="button"
                     accessibilityState={{ selected: on }}
-                    accessibilityLabel={`${s.name} ${money(s.cents)}, ${Math.round(s.share * 100)} percent`}
+                    accessibilityLabel={`${s.name} ${money(s.cents)}, ${formatShare(s.share)}`}
                     onPress={() => setSelected(on ? null : key)}
                     style={[styles.legendRow, on && { backgroundColor: t.colors.surfaceRaised }]}
                   >
@@ -130,7 +130,7 @@ export default function InsightsScreen({ now = new Date() }: { now?: Date }) {
                       {s.name}
                     </AppText>
                     <AppText variant="caption" tone="muted" style={styles.pct}>
-                      {Math.round(s.share * 100)}%
+                      {formatShare(s.share)}
                     </AppText>
                     <AppText variant="number" style={styles.amt}>
                       {money(s.cents)}
