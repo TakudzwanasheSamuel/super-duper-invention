@@ -8,7 +8,8 @@ export type Stats = {
   activeThisMonth: number; backedUpThisWeek: number; backups: number; storageBytes: number;
   devices: number; downloads: number; latestVersion: string | null; lastPushAt: number | null;
 };
-export type Push = { title: string; body: string; sentAt: number };
+export type Push = { title: string; body: string; sentAt: number; delivered?: number; failed?: number };
+export type PushResult = { id: string; sentAt: number; devices: number; delivered: number; failed: number; removed: number; error: string | null };
 
 /** Everything the admin screen needs from the server, given a way to get a fresh ID token. */
 export function adminApi(getToken: () => Promise<string>) {
@@ -32,7 +33,7 @@ export function adminApi(getToken: () => Promise<string>) {
       call<AppConfig>('/api/admin/config', { method: 'PUT', body: JSON.stringify(c) }),
     pushes: () => call<{ pushes: Push[] }>('/api/admin/push').then(r => r.pushes),
     sendPush: (title: string, body: string) =>
-      call<{ id: string; sentAt: number }>('/api/admin/push', { method: 'POST', body: JSON.stringify({ title, body }) }),
+      call<PushResult>('/api/admin/push', { method: 'POST', body: JSON.stringify({ title, body }) }),
     releases: () => call<{ repo: string; releases: Release[] }>('/api/admin/releases'),
   };
 }

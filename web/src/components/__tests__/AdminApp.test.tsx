@@ -39,7 +39,7 @@ function fakeApi(o: Partial<AdminApi> = {}): AdminApi {
     config: vi.fn().mockResolvedValue({ announcement: { id: '1', text: 'Old note', level: 'info' }, minVersion: null, updatedAt: 1 }),
     saveConfig: vi.fn().mockResolvedValue({}),
     pushes: vi.fn().mockResolvedValue([{ title: 'Earlier', body: 'Hello', sentAt: 1 }]),
-    sendPush: vi.fn().mockResolvedValue({ id: 'm', sentAt: 2 }),
+    sendPush: vi.fn().mockResolvedValue({ id: 'm', sentAt: 2, devices: 1, delivered: 1, failed: 0, removed: 0, error: null }),
     releases: vi.fn().mockResolvedValue({ repo: 'o/r', releases: [] }),
     ...o,
   } as AdminApi;
@@ -130,7 +130,7 @@ describe('push tab', () => {
     await userEvent.type(screen.getByLabelText(/Message/), 'Version 1.1 is out');
     await userEvent.click(screen.getByRole('button', { name: 'Send to everyone' }));
     expect(api.sendPush).toHaveBeenCalledWith('New version', 'Version 1.1 is out');
-    expect(await screen.findByRole('status')).toHaveTextContent('Sent.');
+    expect(await screen.findByRole('status')).toHaveTextContent('Sent to 1 phone.');
     expect(screen.getByLabelText(/Title/)).toHaveValue('');
   });
 

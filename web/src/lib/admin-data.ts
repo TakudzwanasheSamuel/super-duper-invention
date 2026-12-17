@@ -91,28 +91,56 @@ export async function registerDevice(input: { token?: unknown; appVersion?: unkn
   const platform = input.platform === 'ios' ? 'ios' : 'android';
   const id = createHash('sha256').update(token).digest('hex');
   await adminDb().collection(DEVICES).doc(id).set({ token, appVersion, platform, lastSeen: Date.now() }, { merge: true });
-  await adminMessaging().subscribeToTopic([token], SITE.pushTopic);
 }
 
 export type PushInput = { title?: unknown; body?: unknown };
 
-export async function sendPush(input: PushInput) {
+/** Tokens FCM says will never work again: the app was uninstalled or its data cleared. */
+const DEAD_TOKEN = new Set(['messaging/registration-token-not-registered', 'messaging/invalid-registration-token', 'messaging/invalid-argument']);
+const BATCH = 500;
+
+export type PushResult = { id: string; sentAt: number; devices: number; delivered: number; failed: number; removed: number; error: string | null };
+
+/**
+ * Send to every registered phone directly (not via a topic), so each phone's
+ * result comes back: delivered, failed, or gone for good (and then forgotten).
+ */
+export async function sendPush(input: PushInput): Promise<PushResult> {
   const title = typeof input.title === 'string' ? input.title.trim() : '';
   const body = typeof input.body === 'string' ? input.body.trim() : '';
   if (!title || title.length > 65) throw new HttpError(400, 'Give the message a title (up to 65 characters)');
   if (!body || body.length > 240) throw new HttpError(400, 'Write a message (up to 240 characters)');
-  const id = await adminMessaging().send({
-    topic: SITE.pushTopic,
-    notification: { title, body },
-    android: { priority: 'high', notification: { channelId: 'default', color: '#FF6B4A' } },
-    data: { kind: 'announcement' },
-  });
+
+  const devices = (await adminDb().collection(DEVICES).get()).docs.map(d => ({ id: d.id, token: String(d.get('token') ?? '') }));
+  let delivered = 0;
+  let failed = 0;
+  let error: string | null = null;
+  const dead: string[] = [];
+  for (let i = 0; i < devices.length; i += BATCH) {
+    const batch = devices.slice(i, i + BATCH);
+    const res = await adminMessaging().sendEachForMulticast({
+      tokens: batch.map(d => d.token),
+      notification: { title, body },
+      android: { priority: 'high', notification: { channelId: 'default', color: '#FF6B4A' } },
+      data: { kind: 'announcement' },
+    });
+    res.responses.forEach((r, j) => {
+      if (r.success) return void delivered++;
+      failed++;
+      const code = r.error?.code ?? 'unknown';
+      if (DEAD_TOKEN.has(code)) dead.push(batch[j].id);
+      else error ??= `${code}: ${r.error?.message ?? ''}`.trim();
+    });
+  }
+  await Promise.all(dead.map(id => adminDb().collection(DEVICES).doc(id).delete()));
+  if (failed && !error) error = 'Some phones no longer have the app installed';
+
   const sentAt = Date.now();
-  await adminDb().collection(PUSHES).add({ title, body, sentAt, messageId: id });
-  return { id, sentAt };
+  const ref = await adminDb().collection(PUSHES).add({ title, body, sentAt, delivered, failed });
+  return { id: ref.id, sentAt, devices: devices.length, delivered, failed, removed: dead.length, error };
 }
 
 export async function pushHistory(limit = 20) {
   const snap = await adminDb().collection(PUSHES).orderBy('sentAt', 'desc').limit(limit).get();
-  return snap.docs.map(d => d.data() as { title: string; body: string; sentAt: number });
+  return snap.docs.map(d => d.data() as { title: string; body: string; sentAt: number; delivered?: number; failed?: number });
 }

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { formatBytes, Release } from '@/lib/github';
 import type { AppConfig } from '@/lib/config';
 import type { UserRow } from '@/lib/stats';
-import type { AdminApi, Push, Stats } from './api';
+import type { AdminApi, Push, PushResult, Stats } from './api';
 
 export const when = (t: number | null | string) => {
   if (t == null) return '—';
@@ -159,6 +159,18 @@ export function Users({ api, me }: { api: AdminApi; me: string }) {
   );
 }
 
+/** Plain-words result of a send, so a silent failure can't hide. */
+export function pushOutcome(r: PushResult): { kind: 'ok' | 'error'; text: string } {
+  if (r.devices === 0) return { kind: 'error', text: 'No phones are registered yet. A phone registers once the app has notifications allowed.' };
+  const phones = (n: number) => `${n} phone${n === 1 ? '' : 's'}`;
+  if (r.delivered === 0) return { kind: 'error', text: `Not delivered to any of ${phones(r.devices)}. ${r.error ?? ''}`.trim() };
+  const extra = [
+    r.failed - r.removed > 0 ? `${r.failed - r.removed} failed (${r.error ?? 'unknown error'})` : '',
+    r.removed > 0 ? `${phones(r.removed)} no longer had the app and ${r.removed === 1 ? 'was' : 'were'} removed` : '',
+  ].filter(Boolean);
+  return { kind: 'ok', text: `Sent to ${phones(r.delivered)}.${extra.length ? ` ${extra.join('; ')}.` : ''}` };
+}
+
 export function PushPanel({ api }: { api: AdminApi }) {
   const { data, error, reload } = useLoad<Push[]>(api.pushes);
   const [title, setTitle] = useState('');
@@ -173,11 +185,13 @@ export function PushPanel({ api }: { api: AdminApi }) {
     setBusy(true);
     setState(undefined);
     try {
-      await api.sendPush(title.trim(), body.trim());
-      setTitle('');
-      setBody('');
-      setState({ kind: 'ok', text: 'Sent.' });
+      const r = await api.sendPush(title.trim(), body.trim());
       reload();
+      setState(pushOutcome(r));
+      if (r.delivered > 0) {
+        setTitle('');
+        setBody('');
+      }
     } catch (e) {
       setState({ kind: 'error', text: (e as Error).message });
     } finally {
@@ -219,6 +233,13 @@ export function PushPanel({ api }: { api: AdminApi }) {
             {data.map(p => (
               <li key={p.sentAt}>
                 <b>{p.title}</b> <span className="small faint">· {when(p.sentAt)}</span>
+                {p.delivered != null ? (
+                  <span className="small faint">
+                    {' '}
+                    · reached {p.delivered}
+                    {p.failed ? `, ${p.failed} failed` : ''}
+                  </span>
+                ) : null}
                 <div className="muted small">{p.body}</div>
               </li>
             ))}
